@@ -1,0 +1,165 @@
+import { apiBaseUrl } from "@/lib/config";
+import { parseCoordinatesInput } from "@/lib/location-utils";
+import type {
+  Appointment,
+  AppointmentDetail,
+  AppointmentFormInput,
+  AppointmentStatus,
+  AuthMe,
+  Customer,
+  NotificationItem,
+  Technician,
+} from "@/lib/types";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+function headers(): HeadersInit {
+  return {
+    "Content-Type": "application/json",
+  };
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    ...init,
+    headers: {
+      ...headers(),
+      ...(init?.headers ?? {}),
+    },
+    cache: "no-store",
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    let message = "No se pudo completar la solicitud.";
+
+    try {
+      const payload = (await response.json()) as { message?: string };
+      if (payload.message) {
+        message = payload.message;
+      }
+    } catch {
+      // keep default message
+    }
+
+    throw new ApiError(message, response.status);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
+function toScheduledStart(input: AppointmentFormInput): string {
+  return new Date(`${input.scheduledDate}T${input.scheduledTime}:00`).toISOString();
+}
+
+function toAppointmentPayload(input: AppointmentFormInput) {
+  const parsedCoordinates = parseCoordinatesInput(input.coordinates);
+
+  return {
+    customerId: input.customerId,
+    technicianId: input.technicianId,
+    scheduledStart: toScheduledStart(input),
+    serviceTypes: input.serviceTypes,
+    priority: input.priority,
+    address: input.address,
+    notes: input.notes,
+    latitude: parsedCoordinates?.latitude ?? null,
+    longitude: parsedCoordinates?.longitude ?? null,
+    status: input.status,
+  };
+}
+
+export async function login(username: string, password: string): Promise<AuthMe> {
+  return request<AuthMe>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export async function logout(): Promise<void> {
+  await request<void>("/auth/logout", { method: "POST" });
+}
+
+export async function getMe(): Promise<AuthMe> {
+  return request<AuthMe>("/auth/me");
+}
+
+export async function startViewAsTechnician(technicianId: string): Promise<AuthMe> {
+  return request<AuthMe>("/auth/view-as-technician", {
+    method: "POST",
+    body: JSON.stringify({ technicianId }),
+  });
+}
+
+export async function stopViewAsTechnician(): Promise<AuthMe> {
+  return request<AuthMe>("/auth/view-as-technician", { method: "DELETE" });
+}
+
+export async function getAppointments(from?: string, to?: string): Promise<Appointment[]> {
+  const endpoint = "/appointments";
+  const params = new URLSearchParams();
+
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+
+  return request<Appointment[]>(`${endpoint}?${params.toString()}`);
+}
+
+export async function getAppointmentDetail(id: string): Promise<AppointmentDetail> {
+  return request<AppointmentDetail>(`/appointments/${id}`);
+}
+
+export async function getTechnicians(): Promise<Technician[]> {
+  return request<Technician[]>("/technicians");
+}
+
+export async function getCustomers(): Promise<Customer[]> {
+  return request<Customer[]>("/customers");
+}
+
+export async function createAppointment(input: AppointmentFormInput): Promise<AppointmentDetail> {
+  return request<AppointmentDetail>("/appointments", {
+    method: "POST",
+    body: JSON.stringify(toAppointmentPayload(input)),
+  });
+}
+
+export async function updateAppointment(id: string, input: AppointmentFormInput): Promise<Appointment> {
+  return request<Appointment>(`/appointments/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(toAppointmentPayload(input)),
+  });
+}
+
+export async function changeAppointmentStatus(id: string, status: AppointmentStatus): Promise<void> {
+  await request<void>(`/appointments/${id}/status`, {
+    method: "POST",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function addAppointmentNote(id: string, content: string): Promise<void> {
+  await request<void>(`/appointments/${id}/notes`, {
+    method: "POST",
+    body: JSON.stringify({ content }),
+  });
+}
+
+export async function getNotifications(): Promise<NotificationItem[]> {
+  return request<NotificationItem[]>("/notifications");
+}
+
+export async function markNotificationRead(id: string): Promise<void> {
+  await request<void>(`/notifications/${id}/read`, { method: "PATCH" });
+}
