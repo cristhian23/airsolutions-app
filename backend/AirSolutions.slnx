@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AirSolutions.Api/AirSolutions.Api.csproj" />
+    <Project Path="src/AirSolutions.Application/AirSolutions.Application.csproj" />
+    <Project Path="src/AirSolutions.Domain/AirSolutions.Domain.csproj" />
+    <Project Path="src/AirSolutions.Infrastructure/AirSolutions.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AirSolutions.Api.Tests/AirSolutions.Api.Tests.csproj" />
+    <Project Path="tests/AirSolutions.Domain.Tests/AirSolutions.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

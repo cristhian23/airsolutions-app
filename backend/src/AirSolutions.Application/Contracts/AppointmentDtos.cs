@@ -1,0 +1,82 @@
+﻿using AirSolutions.Domain.Enums;
+
+namespace AirSolutions.Application.Contracts;
+
+public sealed record CreateAppointmentRequest(
+    Guid CustomerId,
+    Guid TechnicianId,
+    DateTimeOffset ScheduledStart,
+    IReadOnlyList<ServiceType> ServiceTypes,
+    AppointmentPriority Priority,
+    string Address,
+    string Notes,
+    decimal? Latitude,
+    decimal? Longitude,
+    AppointmentStatus Status);
+
+public sealed record UpdateAppointmentRequest(
+    Guid CustomerId,
+    Guid TechnicianId,
+    DateTimeOffset ScheduledStart,
+    IReadOnlyList<ServiceType> ServiceTypes,
+    AppointmentPriority Priority,
+    string Address,
+    string Notes,
+    decimal? Latitude,
+    decimal? Longitude,
+    AppointmentStatus Status);
+
+public sealed record ChangeAppointmentStatusRequest(AppointmentStatus Status);
+
+public sealed record AddAppointmentNoteRequest(string Content);
+
+public sealed record AppointmentResponse(
+    Guid Id,
+    Guid CustomerId,
+    string CustomerName,
+    string CustomerPhone,
+    Guid TechnicianId,
+    string TechnicianName,
+    DateTimeOffset ScheduledStart,
+    int EstimatedDurationMinutes,
+    IReadOnlyList<ServiceType> ServiceTypes,
+    AppointmentPriority Priority,
+    AppointmentStatus Status,
+    string Address,
+    string Notes,
+    decimal? Latitude,
+    decimal? Longitude);
+
+public sealed record AppointmentStatusEventResponse(
+    Guid Id,
+    AppointmentStatus FromStatus,
+    AppointmentStatus ToStatus,
+    string ActorName,
+    string ActorRole,
+    DateTimeOffset ChangedAt);
+
+public sealed record AppointmentNoteResponse(
+    Guid Id,
+    string AuthorName,
+    string AuthorRole,
+    string Content,
+    DateTimeOffset CreatedAt);
+
+public sealed record AppointmentDetailResponse(
+    AppointmentResponse Appointment,
+    IReadOnlyList<AppointmentStatusEventResponse> Events,
+    IReadOnlyList<AppointmentNoteResponse> Notes);
+
+public sealed record TechnicianResponse(Guid Id, string Name, string Phone);
+
+public sealed record CustomerResponse(Guid Id, string Name, string Phone);
+
+public sealed record NotificationResponse(
+    Guid Id,
+    Guid? AppointmentId,
+    string RecipientRole,
+    string RecipientName,
+    string Title,
+    string Message,
+    bool IsRead,
+    DateTimeOffset CreatedAt);

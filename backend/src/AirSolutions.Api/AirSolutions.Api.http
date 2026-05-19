@@ -1,0 +1,6 @@
+@AirSolutions.Api_HostAddress = http://localhost:5098
+
+GET {{AirSolutions.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
