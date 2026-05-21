@@ -35,11 +35,11 @@ public class ApiHardeningTests : IClassFixture<TestApplicationFactory>
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            var response = await client.PostAsJsonAsync("/api/auth/login", new { username = "user", password = "wrong-password" });
+            var response = await client.PostAsJsonAsync("/api/auth/login", new { username = "admin", password = "wrong-password" });
             response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         }
 
-        var rejectedResponse = await client.PostAsJsonAsync("/api/auth/login", new { username = "user", password = "wrong-password" });
+        var rejectedResponse = await client.PostAsJsonAsync("/api/auth/login", new { username = "admin", password = "wrong-password" });
         var rejectedBody = await rejectedResponse.Content.ReadAsStringAsync();
 
         rejectedResponse.StatusCode.Should().Be(HttpStatusCode.TooManyRequests, rejectedBody);
