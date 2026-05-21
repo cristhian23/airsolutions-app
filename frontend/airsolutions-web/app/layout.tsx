@@ -19,7 +19,6 @@ export const metadata: Metadata = {
   description: "Agenda móvil para servicios técnicos de aires acondicionados.",
   icons: {
     icon: [
-      { url: "/favicon.ico" },
       { url: "/pwa/favicon.png", sizes: "48x48", type: "image/png" },
       { url: "/pwa/icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/pwa/icon-512.png", sizes: "512x512", type: "image/png" },
