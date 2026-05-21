@@ -19,6 +19,11 @@ using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (builder.Environment.IsDevelopment())
+{
+    ConfigureLocalDevelopmentDatabase(builder.Configuration, builder.Environment.ContentRootPath);
+}
+
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
@@ -260,6 +265,87 @@ app.MapHealthChecks("/api/health/ready", new HealthCheckOptions
 app.MapControllers();
 
 app.Run();
+
+static void ConfigureLocalDevelopmentDatabase(ConfigurationManager configuration, string contentRootPath)
+{
+    if (!string.IsNullOrWhiteSpace(configuration.GetConnectionString("AirSolutionsDb")))
+    {
+        return;
+    }
+
+    var envFilePath = FindLocalInfraEnvFile(contentRootPath);
+    if (envFilePath is null)
+    {
+        return;
+    }
+
+    var envValues = ParseDotEnvFile(envFilePath);
+
+    if (!envValues.TryGetValue("AIRSOLUTIONS_DB_NAME", out var databaseName)
+        || !envValues.TryGetValue("AIRSOLUTIONS_DB_USER", out var username)
+        || !envValues.TryGetValue("AIRSOLUTIONS_DB_PASSWORD", out var password)
+        || string.IsNullOrWhiteSpace(databaseName)
+        || string.IsNullOrWhiteSpace(username)
+        || string.IsNullOrWhiteSpace(password))
+    {
+        return;
+    }
+
+    configuration.AddInMemoryCollection(
+    [
+        new KeyValuePair<string, string?>(
+            "ConnectionStrings:AirSolutionsDb",
+            $"Host=localhost;Port=5432;Database={databaseName};Username={username};Password={password}")
+    ]);
+}
+
+static string? FindLocalInfraEnvFile(string contentRootPath)
+{
+    var currentDirectory = new DirectoryInfo(contentRootPath);
+
+    while (currentDirectory is not null)
+    {
+        var candidatePath = Path.Combine(currentDirectory.FullName, "infra", ".env");
+        if (File.Exists(candidatePath))
+        {
+            return candidatePath;
+        }
+
+        currentDirectory = currentDirectory.Parent;
+    }
+
+    return null;
+}
+
+static Dictionary<string, string> ParseDotEnvFile(string filePath)
+{
+    var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    foreach (var line in File.ReadLines(filePath))
+    {
+        var trimmedLine = line.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedLine) || trimmedLine.StartsWith('#'))
+        {
+            continue;
+        }
+
+        var separatorIndex = trimmedLine.IndexOf('=');
+        if (separatorIndex <= 0)
+        {
+            continue;
+        }
+
+        var key = trimmedLine[..separatorIndex].Trim();
+        var value = trimmedLine[(separatorIndex + 1)..].Trim();
+
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            values[key] = value;
+        }
+    }
+
+    return values;
+}
 
 static Task WriteHealthResponse(HttpContext context, HealthReport report)
 {
