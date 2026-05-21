@@ -44,7 +44,7 @@ public class AuthEndpointTests : IClassFixture<TestApplicationFactory>
     {
         var client = _factory.CreateClient(ClientOptions);
 
-        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("user", "admin1234"));
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "admin1234"));
         var loginBody = await loginResponse.Content.ReadAsStringAsync();
         loginResponse.StatusCode.Should().Be(HttpStatusCode.OK, loginBody);
         var me = JsonSerializer.Deserialize<AuthMeResponse>(loginBody, JsonOptions);
@@ -58,13 +58,13 @@ public class AuthEndpointTests : IClassFixture<TestApplicationFactory>
         var meAfterLogoutResponse = await client.GetAsync("/api/auth/me");
 
         me.Should().NotBeNull();
-        me!.Username.Should().Be("user");
+        me!.Username.Should().Be("admin");
         me.ActualRole.Should().Be(UserRole.Admin);
         me.EffectiveRole.Should().Be(UserRole.Admin);
 
         meAfterLoginResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         meAfterLogin.Should().NotBeNull();
-        meAfterLogin!.Username.Should().Be("user");
+        meAfterLogin!.Username.Should().Be("admin");
 
         logoutResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
         meAfterLogoutResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
@@ -75,7 +75,7 @@ public class AuthEndpointTests : IClassFixture<TestApplicationFactory>
     {
         var client = _factory.CreateClient(ClientOptions);
 
-        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("tecnico", "123"));
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("tecnico", "tec1234"));
         var loginBody = await loginResponse.Content.ReadAsStringAsync();
         loginResponse.StatusCode.Should().Be(HttpStatusCode.OK, loginBody);
         var appointmentsResponse = await client.GetAsync("/api/appointments");
@@ -92,7 +92,7 @@ public class AuthEndpointTests : IClassFixture<TestApplicationFactory>
     {
         var client = _factory.CreateClient(ClientOptions);
 
-        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("user", "admin1234"));
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "admin1234"));
         var loginBody = await loginResponse.Content.ReadAsStringAsync();
         loginResponse.StatusCode.Should().Be(HttpStatusCode.OK, loginBody);
         var viewAsResponse = await client.PostAsJsonAsync("/api/auth/view-as-technician", new ViewAsTechnicianRequest(LuisMenaId));

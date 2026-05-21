@@ -29,6 +29,17 @@ public class DevelopmentDataSeederTests
         (await dbContext.Technicians.CountAsync()).Should().Be(2);
         (await dbContext.Customers.CountAsync()).Should().Be(5);
         (await dbContext.Appointments.CountAsync()).Should().Be(2);
+
+        var users = await dbContext.Users
+            .OrderBy(x => x.Username)
+            .Select(x => new { x.Username, x.Role })
+            .ToListAsync();
+
+        users.Should().BeEquivalentTo(
+            [
+                new { Username = "admin", Role = AirSolutions.Domain.Enums.UserRole.Admin },
+                new { Username = "tecnico", Role = AirSolutions.Domain.Enums.UserRole.Technician },
+            ]);
     }
 
     private static AirSolutionsDbContext CreateDbContext()

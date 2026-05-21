@@ -62,7 +62,7 @@ public static class DevelopmentDataSeeder
             new UserAccount
             {
                 Id = Guid.Parse("ccccccc1-cccc-cccc-cccc-ccccccccccc1"),
-                Username = "user",
+                Username = "admin",
                 PasswordHash = string.Empty,
                 Role = UserRole.Admin,
             },
@@ -78,15 +78,21 @@ public static class DevelopmentDataSeeder
 
         foreach (var userSeed in userSeeds)
         {
-            userSeed.PasswordHash = passwordHasher.HashPassword(userSeed, userSeed.Username == "user" ? "admin1234" : "123");
+            userSeed.PasswordHash = passwordHasher.HashPassword(userSeed, userSeed.Username == "admin" ? "admin1234" : "tec1234");
 
-            var existingUser = await dbContext.Users.FirstOrDefaultAsync(x => x.Username == userSeed.Username, cancellationToken);
+            var existingUser = userSeed.Role == UserRole.Admin
+                ? await dbContext.Users.FirstOrDefaultAsync(
+                    x => x.Username == userSeed.Username || x.Username == "user",
+                    cancellationToken)
+                : await dbContext.Users.FirstOrDefaultAsync(x => x.Username == userSeed.Username, cancellationToken);
+
             if (existingUser is null)
             {
                 dbContext.Users.Add(userSeed);
                 continue;
             }
 
+            existingUser.Username = userSeed.Username;
             existingUser.Role = userSeed.Role;
             existingUser.TechnicianId = userSeed.TechnicianId;
             existingUser.PasswordHash = userSeed.PasswordHash;
