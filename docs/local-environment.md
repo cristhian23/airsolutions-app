@@ -4,8 +4,11 @@
 
 The API requires `ConnectionStrings:AirSolutionsDb` at runtime.
 
+In local `Development`, `dotnet run` now auto-loads the connection details from `infra/.env` when that file exists.
+
 Set it with either:
 
+- `infra/.env` for the local Docker PostgreSQL flow,
 - the `ConnectionStrings__AirSolutionsDb` environment variable, or
 - .NET user secrets for `backend/src/AirSolutions.Api`
 
@@ -35,4 +38,23 @@ Create `infra/.env` from `infra/.env.example` and set:
 - `AIRSOLUTIONS_DB_USER`
 - `AIRSOLUTIONS_DB_PASSWORD`
 
-Then run Docker Compose from `infra/` so the local database reads those values without committing secrets.
+Recommended local dev flow:
+
+1. Create `infra/.env` locally and do **not** commit it.
+2. Start PostgreSQL with Docker Compose, or run `./scripts/dev.ps1` from the repo root.
+3. The script will:
+   - start PostgreSQL with `infra/.env`
+   - build `ConnectionStrings__AirSolutionsDb` for the backend process
+   - enable development seeding
+   - start the frontend dev server
+
+If you only want the backend, you can run this from `backend/src/AirSolutions.Api` after PostgreSQL is up:
+
+`dotnet run`
+
+Seeded development accounts:
+
+- admin user: `admin` / `admin1234`
+- technician user: `tecnico` / `tec1234`
+
+If you want a clean local database, run `./scripts/db-reset.ps1` first.

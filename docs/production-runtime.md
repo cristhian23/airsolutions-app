@@ -10,6 +10,8 @@
 
 The PWA uses same-origin API calls in production.
 
+In Vercel, set the project Root Directory to `frontend/airsolutions-web`.
+
 - Browser requests go to `/api/*`
 - Vercel rewrites `/api/*` to the Railway API upstream
 - This keeps cookie authentication on the frontend origin and avoids cross-site browser cookie issues
@@ -18,9 +20,16 @@ The PWA uses same-origin API calls in production.
 
 - `API_UPSTREAM_ORIGIN=https://your-railway-api-domain`
 
+Set that variable for every Vercel environment that must build successfully, including:
+
+- `Production`
+- `Preview`
+
 Optional for local development only:
 
 - `NEXT_PUBLIC_API_BASE_URL=http://localhost:5098/api`
+
+Do **not** set `NEXT_PUBLIC_API_BASE_URL` in Vercel unless you intentionally want to override the same-origin `/api` production path.
 
 ## Backend runtime contract
 

@@ -35,6 +35,11 @@ Without that flag, the development seeder refuses to run.
 
 Local dev uses this automatically through `scripts/dev.ps1`.
 
+Seeded local users:
+
+- admin user: `admin` / `admin1234`
+- technician user: `tecnico` / `tec1234`
+
 Re-running the seeder is intentionally idempotent for records, but it also resets the seeded users back to the documented development credentials and roles.
 
 ## Railway PostgreSQL recovery paths
