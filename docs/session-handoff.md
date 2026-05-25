@@ -9,10 +9,17 @@ USER REQUESTS (AS-IS)
 - "voy a enlazar mi proyecto en git con vercel, mira ver que tengo que actualizar en el repo"
 - "bueno, ya puse el vercel hasta donde dijiste. Ahora vamos con railway"
 - "mira lo de railway es que presenta fallas, ya vi su reporte. Cuando se arregle continuamos ma;anana"
+- "hay un archivo de features.txt en la raiz del proyecto. Quiero lo leas esos cambios y me digas que piensas antes de aplicarlos"
+- "me gustan tus sugerencias, hazlas"
+- "quiero que uses los iconos que te puse en la carpeta de iconos ws-icono y call-icono"
+- "Quisiera que uses mi logo de la empresa en la parde del banner de arriba"
+- "prefiero que dejes el logo a la izquiera y que el mensaje que haya sea un Buenos días / Buenas tardes / Buenas noches"
+- "EN el detalle del servicio en ves de decir telefono del cliente que diga Contacto del cliente"
+- "cuando se presiona el boton de notificaicones y se entra a esa seccion no veo boton para volver atras"
 
 GOAL
 ----
-Resume from the now-working production deployment baseline: Railway PostgreSQL is provisioned and restored, the Railway backend is live, Vercel is wired to it, and the frontend PWA icon pack was integrated.
+Resume from the now-working production deployment baseline plus the latest frontend UX/branding pass: Railway PostgreSQL is provisioned and restored, the Railway backend is live, Vercel is wired to it, the frontend PWA icon/default app icon setup is working, and the current UI now reflects the latest mobile-first service workflow refinements.
 
 WORK COMPLETED
 --------------
@@ -51,13 +58,58 @@ WORK COMPLETED
 - Confirmed Railway backend deployment came up successfully after fixing service variables.
 - Confirmed Vercel now points to the live Railway backend through `API_UPSTREAM_ORIGIN` and the user reported production is working.
 - Added a real installable PWA icon pack to the frontend under `frontend/airsolutions-web/public/pwa/` and wired it into both the manifest and Next metadata for iOS/Apple touch icon support.
+- Repaired corrupted icon assets after manual replacement and added Next App Router native icon files:
+  - `frontend/airsolutions-web/app/icon.png`
+  - `frontend/airsolutions-web/app/apple-icon.png`
+- Removed the legacy `app/favicon.ico` path that was causing the old/wrong icon to keep appearing.
+- Verified the frontend build passes with the repaired icon assets and explicit Next icon routes.
+- Discussed the next product feature direction: web push notifications so a logged-in technician can receive a mobile notification when a service is assigned.
+- Applied a larger mobile-first frontend refinement pass based on `features.txt` and subsequent user feedback.
+- Swapped the frontend brand accent from the old green to the requested blue tones:
+  - primary: `rgba(21, 83, 160)` / `#1553a0`
+  - secondary: `rgba(90, 159, 214)` / `#5a9fd6`
+- Updated PWA/browser theme color metadata to match the new brand color.
+- Added a home-screen status filter for the service list with an all-states option.
+- Made the technician “Próximo trabajo” card clickable and improved its contrast/legibility.
+- Tightened technician progression so a pending service must move to `Confirmado` before `En Camino`.
+- Improved service detail UX:
+  - removed the raw service id from the subtitle
+  - added visible scheduled date/time
+  - removed the visible coordinates text label
+  - kept the map button when coordinates exist
+  - turned customer contact into a centered mobile-friendly action block
+  - added WhatsApp and phone actions using dedicated PNG icons
+- Normalized `EnCamino` to display as `En Camino` in the UI.
+- Made notifications navigate directly to the related service when `appointmentId` is present.
+- Added a visible “Volver a la agenda” action in notifications.
+- Reworked the shared app header:
+  - company logo now renders from frontend public assets
+  - logo position and sizing were refined per user feedback
+  - greeting now changes by time of day (`Buenos días`, `Buenas tardes`, `Buenas noches`)
+  - the logged-in user name is shown in the header
+  - notifications button was enlarged slightly
+- Copied the required visual assets into the frontend public tree for runtime use:
+  - `frontend/airsolutions-web/public/brand/logo.png`
+  - `frontend/airsolutions-web/public/actions/ws-icono.png`
+  - `frontend/airsolutions-web/public/actions/call-icono.png`
+- Verified the frontend repeatedly with `lsp_diagnostics` and successful `npm run build` runs using local `API_UPSTREAM_ORIGIN`.
+- Verified local startup still works after the UI changes:
+  - frontend returned 200 on `http://localhost:3000`
+  - backend returned 200 on `http://localhost:5098/api/health/ready`
 
 CURRENT STATE
 -------------
 - The repo is locally runnable and the deployed MVP is now online through Vercel + Railway.
 - Railway PostgreSQL contains the restored app data.
 - Railway backend is publicly reachable and Vercel is configured to route `/api/*` to it.
-- The frontend now has explicit manifest and Apple icon metadata plus install icon assets under `public/pwa/`.
+- The frontend now has explicit manifest and Apple icon metadata, install icon assets under `public/pwa/`, and Next-native app icon routes for default mobile/PWA icon behavior.
+- The frontend now also includes the latest branded UX pass for technician/admin daily use:
+  - blue brand palette instead of the old green accent
+  - clickable next job card
+  - home list filtering by service status
+  - improved service detail contact actions and date/time visibility
+  - direct navigation from notifications into service detail
+  - shared header with company logo, greeting, and logged-in user name
 - Local development remains convenient:
   - PostgreSQL can be run with Docker Compose using `infra/.env`
   - backend can run with `dotnet run` from `backend/src/AirSolutions.Api`
@@ -69,6 +121,16 @@ PENDING TASKS
 - Update the Railway backend variable references after password rotation if they are still hardcoded anywhere.
 - Run a focused mobile install test on iPhone/Android to confirm the new icon pack and Add-to-Home-Screen behavior.
 - If full PWA behavior matters beyond installability, add a dedicated service worker later without caching `/api` or auth-sensitive flows.
+- If the next feature is technician mobile alerts, implement web push notifications end-to-end:
+  - service worker in the frontend
+  - push subscription storage tied to the authenticated technician
+  - backend send flow triggered when a service is assigned to a technician
+  - VAPID/web-push configuration and a manual test notification path
+- Run a quick visual/manual smoke test on a real phone for:
+  - header logo/greeting layout
+  - service detail contact block centering
+  - WhatsApp and call deep links
+  - notification back-navigation and deep linking
 
 KEY FILES
 ---------
@@ -85,7 +147,19 @@ KEY FILES
 - `frontend/airsolutions-web/lib/config.ts` - production defaults to same-origin `/api`
 - `frontend/airsolutions-web/app/manifest.ts` - installable manifest icon entries
 - `frontend/airsolutions-web/app/layout.tsx` - explicit Next metadata icons including Apple touch icon
+- `frontend/airsolutions-web/app/icon.png` - default Next App Router app icon route
+- `frontend/airsolutions-web/app/apple-icon.png` - default iOS/Apple app icon route
 - `frontend/airsolutions-web/public/pwa/` - PWA icon assets used by the manifest and iOS metadata
+- `frontend/airsolutions-web/components/app-shell.tsx` - shared header with company logo, greeting, logged-in user name, and notifications entry
+- `frontend/airsolutions-web/components/home-screen.tsx` - home list filter, next-job card, and technician/admin dashboard adjustments
+- `frontend/airsolutions-web/app/servicios/[id]/page.tsx` - service detail contact actions, schedule display, map button, and status actions
+- `frontend/airsolutions-web/app/notificaciones/page.tsx` - deep-linkable notifications and back-navigation
+- `frontend/airsolutions-web/components/status-badge.tsx` - UI label/visual state presentation
+- `frontend/airsolutions-web/components/service-card.tsx` - service list time formatting
+- `frontend/airsolutions-web/lib/appointment-utils.ts` - allowed status transitions and UI display mapping for statuses
+- `frontend/airsolutions-web/lib/contact-utils.ts` - safe phone normalization and WhatsApp/tel URL generation
+- `frontend/airsolutions-web/public/brand/` - runtime-served company branding assets
+- `frontend/airsolutions-web/public/actions/` - runtime-served action icons for WhatsApp/call
 
 IMPORTANT DECISIONS
 -------------------
@@ -99,6 +173,11 @@ IMPORTANT DECISIONS
 - Keep production seeding disabled.
 - Keep the backend Railway connection string in Npgsql `Host=...;Port=...;Database=...` format instead of a raw PostgreSQL URI.
 - Prefer Railway service-variable references for secrets instead of hardcoding DB credentials in backend env vars.
+- Keep the repaired PNG icon assets as the source of truth for mobile/PWA icons; do not reintroduce the old `app/favicon.ico`.
+- Keep the repo-root `iconos/` directory as a local source/staging area only; the running app should consume copied assets from `frontend/airsolutions-web/public/brand/` and `frontend/airsolutions-web/public/actions/`.
+- Keep the WhatsApp and call actions visible in the service detail UI as explicit mobile-first buttons, with contact text still visible.
+- Keep technician progression linear from `Pendiente` → `Confirmado` → `En Camino` → `Trabajando` → `Completado`.
+- If push notifications are added later, do not cache authenticated API flows in the service worker.
 
 EXPLICIT CONSTRAINTS
 --------------------
@@ -113,6 +192,9 @@ CONTEXT FOR CONTINUATION
 - The earlier Railway blockers are resolved: the important fixes were the correct Docker build context and a valid Npgsql-style backend connection string.
 - The production chain now depends on keeping Railway backend env vars and the Vercel upstream value in sync if the backend domain or DB credentials change.
 - The repo-root `iconos/` directory was only a staging area for source assets; the app now serves icons from `frontend/airsolutions-web/public/pwa/`.
+- The app now also exposes Next-native icon routes through `app/icon.png` and `app/apple-icon.png`; these were needed because some browsers/devices were not honoring the earlier manifest-only setup consistently.
+- The icon source files under repo-root `iconos/` are still just a scratch/staging area and should not be treated as deployed app assets.
+- The latest frontend pass intentionally copied selected source assets from repo-root `iconos/` into frontend `public/` for runtime use; future logo/action icon replacements should update the runtime copies too.
 - The repo still has other local modifications from prior work until they are committed; check git status before assuming the handoff matches `origin/main`.
 
 TO RESUME TOMORROW
@@ -122,4 +204,6 @@ TO RESUME TOMORROW
   1. rotating Railway DB credentials safely
   2. smoke-testing production login/session behavior
   3. validating Add-to-Home-Screen / PWA install behavior on mobile
-  4. adding a service worker if full offline/PWA behavior becomes a requirement
+  4. implementing technician push notifications for new service assignments
+  5. adding a service worker if full offline/PWA behavior becomes a requirement
+  6. running final production/mobile UX validation on the refreshed branded UI
