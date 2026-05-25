@@ -6,8 +6,8 @@
   --foreground: #0f172a;
   --card: #ffffff;
   --muted: #5b6b82;
-  --primary: #0f766e;
-  --secondary: #f59e0b;
+  --primary: #1553a0;
+  --secondary: #5a9fd6;
 }
 
 @theme inline {
@@ -47,8 +47,8 @@ body {
 .input:focus,
 .select:focus,
 .textarea:focus {
-  outline: 2px solid rgba(15, 118, 110, 0.18);
-  border-color: #0f766e;
+  outline: 2px solid rgba(21, 83, 160, 0.18);
+  border-color: #1553a0;
 }
 
 a {
@@ -57,7 +57,7 @@ a {
 
 .app-surface {
   background:
-    radial-gradient(circle at top left, rgba(15, 118, 110, 0.08), transparent 35%),
-    radial-gradient(circle at top right, rgba(245, 158, 11, 0.1), transparent 28%),
+    radial-gradient(circle at top left, rgba(21, 83, 160, 0.1), transparent 35%),
+    radial-gradient(circle at top right, rgba(90, 159, 214, 0.16), transparent 28%),
     var(--background);
 }
