@@ -21,14 +21,22 @@ export const statuses = [
   "Cancelado",
 ] as const;
 
+export function formatAppointmentStatus(status: AppointmentStatus): string {
+  if (status === "EnCamino") {
+    return "En Camino";
+  }
+
+  return status;
+}
+
 export function getAllowedNextStatuses(role: UserRole, status: AppointmentStatus): AppointmentStatus[] {
   if (role === "Admin") {
-    return [...statuses];
+    return statuses.filter((candidate) => candidate !== status && candidate !== "Cancelado");
   }
 
   switch (status) {
     case "Pendiente":
-      return ["Confirmado", "EnCamino"];
+      return ["Confirmado"];
     case "Confirmado":
       return ["EnCamino"];
     case "EnCamino":
