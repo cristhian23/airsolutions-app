@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
@@ -50,6 +51,29 @@ export default function NotificationsPage() {
     }
   }
 
+  async function handleNotificationOpen(notification: NotificationItem) {
+    if (!notification.appointmentId) {
+      return;
+    }
+
+    try {
+      if (!notification.isRead) {
+        await markNotificationRead(notification.id);
+        setNotifications((current) => current.map((item) => (item.id === notification.id ? { ...item, isRead: true } : item)));
+      }
+
+      setError(null);
+      router.push(`/servicios/${notification.appointmentId}`);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo actualizar la notificación.");
+    }
+  }
+
   if (authLoading || !me) {
     return <div className="app-surface min-h-screen"><div className="mx-auto max-w-md px-4 py-6"><div className="skeleton h-40 w-full rounded-[2rem]" /></div></div>;
   }
@@ -66,24 +90,44 @@ export default function NotificationsPage() {
         ) : null}
 
         {notifications.map((notification) => (
-          <article key={notification.id} className="rounded-[1.75rem] border border-white/70 bg-white p-4 shadow-sm">
+          <article key={notification.id} className="relative rounded-[1.75rem] border border-white/70 bg-white p-4 shadow-sm transition hover:shadow-md">
+            {notification.appointmentId ? (
+              <button
+                type="button"
+                className="absolute inset-0 z-10 rounded-[1.75rem]"
+                aria-label={`Abrir servicio relacionado a la notificación ${notification.title}`}
+                onClick={() => void handleNotificationOpen(notification)}
+              />
+            ) : null}
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="relative z-20">
                 <p className="text-sm font-semibold text-slate-900">{notification.title}</p>
                 <p className="mt-1 text-sm text-slate-600">{notification.message}</p>
               </div>
-              <span className={`badge ${notification.isRead ? "badge-ghost" : "badge-primary badge-soft"}`}>
+              <span className={`relative z-20 badge ${notification.isRead ? "badge-ghost" : "badge-primary badge-soft"}`}>
                 {notification.isRead ? "Leída" : "Nueva"}
               </span>
             </div>
             {!notification.isRead ? (
-              <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => void handleMarkRead(notification.id)}>
+              <button
+                type="button"
+                className="relative z-20 btn btn-ghost btn-sm mt-3"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  void handleMarkRead(notification.id);
+                }}
+              >
                 Marcar como leída
               </button>
             ) : null}
           </article>
         ))}
       </section>
+
+      <Link href="/" className="btn btn-ghost w-full sm:w-fit">
+        Volver a la agenda
+      </Link>
     </AppShell>
   );
 }
