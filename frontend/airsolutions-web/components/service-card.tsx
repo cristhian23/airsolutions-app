@@ -42,7 +42,7 @@ export function ServiceCard({ appointment, compact = false, href, onEdit }: Serv
       </div>
       <div className="mt-4 flex items-center gap-2 text-sm text-slate-600">
         <span className="rounded-full bg-slate-100 px-3 py-1 font-medium">
-          {start.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+          {start.toLocaleTimeString("es-DO", { hour: "numeric", minute: "2-digit" })}
         </span>
         <span>{formatServiceTypes(appointment.serviceTypes)}</span>
       </div>

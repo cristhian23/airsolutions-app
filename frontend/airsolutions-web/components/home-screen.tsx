@@ -8,9 +8,20 @@ import { useAuth } from "@/components/auth-provider";
 import { AppointmentFormSheet } from "@/components/appointment-form-sheet";
 import { ServiceCard } from "@/components/service-card";
 import { createAppointment, getAppointments, getCustomers, getTechnicians, updateAppointment, ApiError } from "@/lib/api";
+import { statuses } from "@/lib/appointment-utils";
 import type { Appointment, AppointmentFormInput, Customer, Technician } from "@/lib/types";
 
 type CalendarView = "day" | "week" | "month";
+type StatusFilter = "all" | Appointment["status"];
+
+function getScheduledTimeValue(scheduledStart: string) {
+  return new Date(Number(scheduledStart) || scheduledStart).getTime();
+}
+
+function isUpcomingAppointment(appointment: Appointment, now: number) {
+  const scheduledTime = getScheduledTimeValue(appointment.scheduledStart);
+  return scheduledTime >= now && appointment.status !== "Completado" && appointment.status !== "Cancelado";
+}
 
 function getRange(view: CalendarView) {
   const now = new Date();
@@ -55,11 +66,20 @@ export function HomeScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [switchingView, setSwitchingView] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   const range = useMemo(() => getRange(view), [view]);
   const canManageAppointments = me?.effectiveRole === "Admin";
   const canViewAsTechnician = me?.actualRole === "Admin";
   const activeRole = me?.effectiveRole;
+  const sortedAppointments = useMemo(
+    () => [...appointments].sort((left, right) => getScheduledTimeValue(left.scheduledStart) - getScheduledTimeValue(right.scheduledStart)),
+    [appointments],
+  );
+  const filteredAppointments = useMemo(
+    () => (statusFilter === "all" ? sortedAppointments : sortedAppointments.filter((appointment) => appointment.status === statusFilter)),
+    [sortedAppointments, statusFilter],
+  );
 
   useEffect(() => {
     if (!authLoading && !me) {
@@ -172,7 +192,10 @@ export function HomeScreen() {
     }
   }
 
-  const nextService = appointments[0];
+  const nextService = useMemo(() => {
+    const now = Date.now();
+    return sortedAppointments.find((appointment) => isUpcomingAppointment(appointment, now)) ?? sortedAppointments[0];
+  }, [sortedAppointments]);
 
   if (authLoading || !me) {
     return <div className="app-surface min-h-screen"><div className="mx-auto max-w-md px-4 py-6"><div className="skeleton h-40 w-full rounded-[2rem]" /></div></div>;
@@ -242,34 +265,58 @@ export function HomeScreen() {
       </section>
 
       {activeRole === "Technician" && nextService ? (
-        <section className="rounded-[1.75rem] bg-primary p-5 text-white shadow-sm">
-          <p className="text-xs uppercase tracking-[0.25em] text-white/70">Próximo trabajo</p>
-          <p className="mt-2 text-xl font-semibold">{nextService.customerName}</p>
-          <p className="mt-1 text-sm text-white/80">{nextService.address}</p>
-        </section>
+        <Link href={`/servicios/${nextService.id}`} className="block rounded-[1.75rem] bg-primary p-5 text-white shadow-sm transition hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+          <p className="text-xs uppercase tracking-[0.25em] text-white">Próximo trabajo</p>
+          <p className="mt-2 text-xl font-semibold text-white">{nextService.customerName}</p>
+          <p className="mt-1 text-sm text-white">{nextService.address}</p>
+          <p className="mt-3 text-sm font-medium text-white">
+            {new Date(Number(nextService.scheduledStart) || nextService.scheduledStart).toLocaleDateString("es-DO", {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+            })}{" "}
+            ·{" "}
+            {new Date(Number(nextService.scheduledStart) || nextService.scheduledStart).toLocaleTimeString("es-DO", {
+              hour: "numeric",
+              minute: "2-digit",
+            })}
+          </p>
+        </Link>
       ) : null}
 
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 rounded-[1.75rem] border border-white/70 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div>
             <h2 className="text-sm font-semibold uppercase tracking-[0.25em] text-slate-500">
             {activeRole === "Admin" ? "Agenda" : "Trabajos asignados"}
-          </h2>
-          <Link href="/notificaciones" className="text-sm font-medium text-primary">
-            Ver notificaciones
-          </Link>
+            </h2>
+          </div>
+          <div className="flex flex-col gap-2 sm:items-end">
+            <label className="form-control">
+              <span className="label-text mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Estado</span>
+              <select className="select select-bordered select-sm min-w-44" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}>
+                <option value="all">Todos</option>
+                {statuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status === "EnCamino" ? "En Camino" : status}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
 
         {error ? <div className="alert alert-error text-sm">{error}</div> : null}
         {isLoading ? <div className="skeleton h-36 w-full rounded-[1.75rem]" /> : null}
 
-        {!isLoading && !error && appointments.length === 0 ? (
+        {!isLoading && !error && filteredAppointments.length === 0 ? (
           <div className="rounded-[1.75rem] border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-            No hay servicios para este rango.
+            {statusFilter === "all" ? "No hay servicios para este rango." : "No hay servicios con ese estado en este rango."}
           </div>
         ) : null}
 
         {!isLoading && !error
-          ? appointments.map((appointment) => (
+          ? filteredAppointments.map((appointment) => (
               <ServiceCard
                 key={appointment.id}
                 appointment={appointment}
