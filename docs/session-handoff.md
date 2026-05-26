@@ -96,6 +96,21 @@ WORK COMPLETED
 - Verified local startup still works after the UI changes:
   - frontend returned 200 on `http://localhost:3000`
   - backend returned 200 on `http://localhost:5098/api/health/ready`
+- Added support for storing and using a direct Google Maps link per service appointment.
+- Extended backend appointment contracts and persistence for `MapLink`:
+  - `ServiceAppointment` now includes nullable `MapLink`
+  - `AirSolutionsDbContext` maps `MapLink` with `HasMaxLength(2000)`
+  - EF migration `20260525222653_AddAppointmentMapLink` adds the column to `service_appointments`
+- Updated backend appointment create/update validation so map links are optional but, when provided, must be valid URLs.
+- Updated frontend appointment flows to support direct Google Maps links:
+  - appointment create/edit form now accepts and previews a Google Maps link
+  - appointment payloads normalize and send `mapLink`
+  - service detail prefers the direct map link over generated coordinate URLs when present
+- Verified local database/runtime state for the new schema change:
+  - local `service_appointments` already contains the `MapLink` column
+  - local startup still works after the appointment map-link changes
+  - frontend returned 200 on `http://localhost:3000`
+  - backend returned 200 on `http://localhost:5098/api/health/ready`
 
 CURRENT STATE
 -------------
@@ -110,6 +125,7 @@ CURRENT STATE
   - improved service detail contact actions and date/time visibility
   - direct navigation from notifications into service detail
   - shared header with company logo, greeting, and logged-in user name
+- Appointments now support a direct Google Maps link in both persistence and UI, while still falling back to coordinates when a direct link is not present.
 - Local development remains convenient:
   - PostgreSQL can be run with Docker Compose using `infra/.env`
   - backend can run with `dotnet run` from `backend/src/AirSolutions.Api`
@@ -131,6 +147,7 @@ PENDING TASKS
   - service detail contact block centering
   - WhatsApp and call deep links
   - notification back-navigation and deep linking
+- Confirm the latest appointment map-link migration is also applied in Railway/production after this local branch is pushed/deployed.
 
 KEY FILES
 ---------
@@ -152,12 +169,20 @@ KEY FILES
 - `frontend/airsolutions-web/public/pwa/` - PWA icon assets used by the manifest and iOS metadata
 - `frontend/airsolutions-web/components/app-shell.tsx` - shared header with company logo, greeting, logged-in user name, and notifications entry
 - `frontend/airsolutions-web/components/home-screen.tsx` - home list filter, next-job card, and technician/admin dashboard adjustments
+- `frontend/airsolutions-web/components/appointment-form-sheet.tsx` - appointment create/edit UI including direct Google Maps link input and preview
 - `frontend/airsolutions-web/app/servicios/[id]/page.tsx` - service detail contact actions, schedule display, map button, and status actions
 - `frontend/airsolutions-web/app/notificaciones/page.tsx` - deep-linkable notifications and back-navigation
 - `frontend/airsolutions-web/components/status-badge.tsx` - UI label/visual state presentation
 - `frontend/airsolutions-web/components/service-card.tsx` - service list time formatting
 - `frontend/airsolutions-web/lib/appointment-utils.ts` - allowed status transitions and UI display mapping for statuses
+- `frontend/airsolutions-web/lib/location-utils.ts` - coordinate parsing plus Google Maps URL/link validation helpers
 - `frontend/airsolutions-web/lib/contact-utils.ts` - safe phone normalization and WhatsApp/tel URL generation
+- `frontend/airsolutions-web/lib/api.ts` - appointment payload normalization for `mapLink`
+- `backend/src/AirSolutions.Api/Controllers/AppointmentsController.cs` - appointment create/update validation and persistence for `MapLink`
+- `backend/src/AirSolutions.Application/Contracts/AppointmentDtos.cs` - appointment DTOs now include `MapLink`
+- `backend/src/AirSolutions.Domain/Entities/ServiceAppointment.cs` - domain entity now includes `MapLink`
+- `backend/src/AirSolutions.Infrastructure/Persistence/AirSolutionsDbContext.cs` - EF model config for `MapLink`
+- `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260525222653_AddAppointmentMapLink.cs` - migration adding `MapLink` to `service_appointments`
 - `frontend/airsolutions-web/public/brand/` - runtime-served company branding assets
 - `frontend/airsolutions-web/public/actions/` - runtime-served action icons for WhatsApp/call
 
@@ -177,6 +202,7 @@ IMPORTANT DECISIONS
 - Keep the repo-root `iconos/` directory as a local source/staging area only; the running app should consume copied assets from `frontend/airsolutions-web/public/brand/` and `frontend/airsolutions-web/public/actions/`.
 - Keep the WhatsApp and call actions visible in the service detail UI as explicit mobile-first buttons, with contact text still visible.
 - Keep technician progression linear from `Pendiente` → `Confirmado` → `En Camino` → `Trabajando` → `Completado`.
+- Keep direct map links optional; when present, prefer them over generated coordinate URLs in the UI.
 - If push notifications are added later, do not cache authenticated API flows in the service worker.
 
 EXPLICIT CONSTRAINTS
@@ -196,6 +222,7 @@ CONTEXT FOR CONTINUATION
 - The icon source files under repo-root `iconos/` are still just a scratch/staging area and should not be treated as deployed app assets.
 - The latest frontend pass intentionally copied selected source assets from repo-root `iconos/` into frontend `public/` for runtime use; future logo/action icon replacements should update the runtime copies too.
 - The repo still has other local modifications from prior work until they are committed; check git status before assuming the handoff matches `origin/main`.
+- The latest local-only app changes add `MapLink` support end-to-end; the local database already reflects that schema change, but production still depends on the new migration being included in the deployed revision.
 
 TO RESUME TOMORROW
 ------------------
@@ -204,6 +231,7 @@ TO RESUME TOMORROW
   1. rotating Railway DB credentials safely
   2. smoke-testing production login/session behavior
   3. validating Add-to-Home-Screen / PWA install behavior on mobile
-  4. implementing technician push notifications for new service assignments
-  5. adding a service worker if full offline/PWA behavior becomes a requirement
-  6. running final production/mobile UX validation on the refreshed branded UI
+   4. implementing technician push notifications for new service assignments
+   5. adding a service worker if full offline/PWA behavior becomes a requirement
+   6. running final production/mobile UX validation on the refreshed branded UI
+   7. confirming the new appointment `MapLink` migration is applied in Railway/production
