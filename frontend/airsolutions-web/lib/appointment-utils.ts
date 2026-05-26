@@ -61,7 +61,7 @@ export function getInitialFormInput(): AppointmentFormInput {
     serviceTypes: ["Mantenimiento"],
     priority: "Normal",
     address: "",
-    coordinates: "",
+    mapLink: "",
     notes: "",
     status: "Pendiente",
   };

@@ -42,6 +42,7 @@ export interface Appointment {
   priority: AppointmentPriority;
   status: AppointmentStatus;
   address: string;
+  mapLink: string | null;
   latitude: number | null;
   longitude: number | null;
   notes: string;
@@ -90,7 +91,7 @@ export interface AppointmentFormInput {
   serviceTypes: ServiceType[];
   priority: AppointmentPriority;
   address: string;
-  coordinates: string;
+  mapLink: string;
   notes: string;
   status: AppointmentStatus;
 }

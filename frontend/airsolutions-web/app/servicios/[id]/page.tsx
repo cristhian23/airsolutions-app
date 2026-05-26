@@ -10,7 +10,7 @@ import { useAuth } from "@/components/auth-provider";
 import { addAppointmentNote, changeAppointmentStatus, getAppointmentDetail, ApiError } from "@/lib/api";
 import { formatAppointmentStatus, formatServiceTypes, getAllowedNextStatuses } from "@/lib/appointment-utils";
 import { buildTelUrl, buildWhatsAppUrl } from "@/lib/contact-utils";
-import { buildGoogleMapsUrl } from "@/lib/location-utils";
+import { buildGoogleMapsUrl, parseMapLink } from "@/lib/location-utils";
 import type { AppointmentDetail } from "@/lib/types";
 
 export default function AppointmentDetailPage() {
@@ -52,7 +52,17 @@ export default function AppointmentDetailPage() {
   }, [detail, me?.effectiveRole]);
 
   const mapUrl = useMemo(() => {
-    if (!detail || detail.appointment.latitude === null || detail.appointment.longitude === null) {
+    if (!detail) {
+      return null;
+    }
+
+    const directMapLink = parseMapLink(detail.appointment.mapLink ?? "");
+
+    if (directMapLink) {
+      return directMapLink;
+    }
+
+    if (detail.appointment.latitude === null || detail.appointment.longitude === null) {
       return null;
     }
 

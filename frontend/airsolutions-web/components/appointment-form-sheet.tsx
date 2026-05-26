@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { getInitialFormInput, priorities, serviceTypes, statuses } from "@/lib/appointment-utils";
-import { buildGoogleMapsUrl, parseCoordinatesInput, toCoordinatesInput } from "@/lib/location-utils";
+import { buildGoogleMapsUrl, parseMapLink } from "@/lib/location-utils";
 import type { Appointment, AppointmentFormInput, Customer, Technician } from "@/lib/types";
 
 interface SearchOption {
@@ -33,7 +33,9 @@ function toFormInput(appointment: Appointment): AppointmentFormInput {
     serviceTypes: appointment.serviceTypes,
     priority: appointment.priority,
     address: appointment.address,
-    coordinates: toCoordinatesInput(appointment.latitude, appointment.longitude),
+    mapLink: appointment.mapLink ?? (appointment.latitude !== null && appointment.longitude !== null
+      ? buildGoogleMapsUrl(appointment.latitude, appointment.longitude)
+      : ""),
     notes: appointment.notes,
     status: appointment.status,
   };
@@ -64,15 +66,15 @@ export function AppointmentFormSheet({
   const [technicianSearch, setTechnicianSearch] = useState(() => getLabelByValue(technicianOptions, appointment?.technicianId ?? ""));
 
   const title = useMemo(() => (appointment ? "Editar servicio" : "Nuevo servicio"), [appointment]);
-  const parsedCoordinates = useMemo(() => parseCoordinatesInput(form.coordinates), [form.coordinates]);
-  const coordinatesError = form.coordinates.trim() && !parsedCoordinates ? "Usa el formato 18.515276, -69.880515" : null;
+  const parsedMapLink = useMemo(() => parseMapLink(form.mapLink), [form.mapLink]);
+  const mapLinkError = form.mapLink.trim() && !parsedMapLink ? "Coloca un link válido de Google Maps." : null;
   const isSubmitDisabled =
     submitting ||
     !form.customerId ||
     !form.technicianId ||
     !form.address.trim() ||
     form.serviceTypes.length === 0 ||
-    Boolean(coordinatesError);
+    Boolean(mapLinkError);
 
   function handleSearchInputChange(
     value: string,
@@ -229,20 +231,20 @@ export function AppointmentFormSheet({
             </label>
 
             <label className="form-control w-full">
-              <span className="label-text mb-1 text-sm font-medium text-slate-600">Coordenadas</span>
+              <span className="label-text mb-1 text-sm font-medium text-slate-600">Link de Google Maps</span>
               <input
                 type="text"
                 className="input input-bordered w-full"
-                value={form.coordinates}
-                onChange={(event) => setForm((current) => ({ ...current, coordinates: event.target.value }))}
-                placeholder="18.515276, -69.880515"
+                value={form.mapLink}
+                onChange={(event) => setForm((current) => ({ ...current, mapLink: event.target.value }))}
+                placeholder="Colocar el link de Google map"
               />
-              <span className={`label-text mt-1 text-xs ${coordinatesError ? "text-error" : "text-slate-500"}`}>
-                {coordinatesError ?? "Escribe latitud y longitud separadas por coma."}
+              <span className={`label-text mt-1 text-xs ${mapLinkError ? "text-error" : "text-slate-500"}`}>
+                {mapLinkError ?? "Pega aquí el enlace del lugar para abrirlo directo en Google Maps."}
               </span>
-              {parsedCoordinates ? (
+              {parsedMapLink ? (
                 <a
-                  href={buildGoogleMapsUrl(parsedCoordinates.latitude, parsedCoordinates.longitude)}
+                  href={parsedMapLink}
                   target="_blank"
                   rel="noreferrer"
                   className="btn btn-outline btn-sm mt-2 w-fit"

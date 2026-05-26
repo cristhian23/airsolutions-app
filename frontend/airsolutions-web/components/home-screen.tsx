@@ -252,7 +252,7 @@ export function HomeScreen() {
         <div className="join">
           {(["day", "week", "month"] as const).map((value) => (
             <button key={value} type="button" className={`btn join-item btn-sm ${view === value ? "btn-primary" : "btn-ghost"}`} onClick={() => setView(value)}>
-              {value === "day" ? "Día" : value === "week" ? "Semana" : "Mes"}
+              {value === "day" ? "Hoy" : value === "week" ? "Semana" : "Mes"}
             </button>
           ))}
         </div>
@@ -292,9 +292,16 @@ export function HomeScreen() {
             </h2>
           </div>
           <div className="flex flex-col gap-2 sm:items-end">
-            <label className="form-control">
-              <span className="label-text mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Estado</span>
-              <select className="select select-bordered select-sm min-w-44" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}>
+            <label className="form-control flex flex-row items-center gap-2">
+            <span className="label-text text-xs font-medium uppercase tracking-wide text-slate-500">
+              Estado
+            </span>
+
+              <select
+                className="select select-bordered select-sm min-w-44"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+  >
                 <option value="all">Todos</option>
                 {statuses.map((status) => (
                   <option key={status} value={status}>

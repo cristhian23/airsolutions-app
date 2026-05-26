@@ -1,5 +1,5 @@
 import { apiBaseUrl } from "@/lib/config";
-import { parseCoordinatesInput } from "@/lib/location-utils";
+import { parseMapLink } from "@/lib/location-utils";
 import type {
   Appointment,
   AppointmentDetail,
@@ -64,7 +64,7 @@ function toScheduledStart(input: AppointmentFormInput): string {
 }
 
 function toAppointmentPayload(input: AppointmentFormInput) {
-  const parsedCoordinates = parseCoordinatesInput(input.coordinates);
+  const parsedMapLink = parseMapLink(input.mapLink);
 
   return {
     customerId: input.customerId,
@@ -74,8 +74,7 @@ function toAppointmentPayload(input: AppointmentFormInput) {
     priority: input.priority,
     address: input.address,
     notes: input.notes,
-    latitude: parsedCoordinates?.latitude ?? null,
-    longitude: parsedCoordinates?.longitude ?? null,
+    mapLink: parsedMapLink,
     status: input.status,
   };
 }
