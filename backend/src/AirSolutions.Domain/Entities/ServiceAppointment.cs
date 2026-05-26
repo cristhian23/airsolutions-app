@@ -17,6 +17,7 @@ public class ServiceAppointment
     public AppointmentStatus Status { get; set; }
     public string Address { get; set; } = string.Empty;
     public string Notes { get; set; } = string.Empty;
+    public string? MapLink { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

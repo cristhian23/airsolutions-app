@@ -21,6 +21,7 @@ public static class AppointmentMappings
             appointment.Status,
             appointment.Address,
             appointment.Notes,
+            appointment.MapLink,
             appointment.Latitude,
             appointment.Longitude);
     }

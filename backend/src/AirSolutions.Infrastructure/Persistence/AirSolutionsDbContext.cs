@@ -66,6 +66,7 @@ public class AirSolutionsDbContext(DbContextOptions<AirSolutionsDbContext> optio
             builder.Property(x => x.Status).HasConversion<string>();
             builder.Property(x => x.Address).HasMaxLength(300);
             builder.Property(x => x.Notes).HasMaxLength(2000);
+            builder.Property(x => x.MapLink).HasMaxLength(2000);
             builder.Property(x => x.Latitude).HasPrecision(9, 6);
             builder.Property(x => x.Longitude).HasPrecision(9, 6);
             builder.Property(x => x.CreatedBy).HasMaxLength(120);

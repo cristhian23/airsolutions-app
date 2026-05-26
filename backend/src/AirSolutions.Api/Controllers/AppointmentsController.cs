@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using System;
 
 namespace AirSolutions.Api.Controllers;
 
@@ -38,6 +39,28 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
         }
 
         return latitude.Value is >= -90 and <= 90 && longitude.Value is >= -180 and <= 180;
+    }
+
+    private static bool HasValidMapLink(string? mapLink)
+    {
+        if (string.IsNullOrWhiteSpace(mapLink))
+        {
+            return true;
+        }
+
+        if (!Uri.TryCreate(mapLink.Trim(), UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return false;
+        }
+
+        var host = uri.Host.ToLowerInvariant();
+
+        return host is "maps.app.goo.gl" or "goo.gl" or "google.com" or "www.google.com" or "maps.google.com";
     }
 
     private static bool TechnicianOwnsAppointment(AuthenticatedActorContext actor, ServiceAppointment appointment)
@@ -225,9 +248,9 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
             return BadRequest(new { message = "Debe seleccionar al menos un tipo de servicio." });
         }
 
-        if (!HasValidCoordinates(request.Latitude, request.Longitude))
+        if (!HasValidMapLink(request.MapLink))
         {
-            return BadRequest(new { message = "Las coordenadas deben incluir latitud y longitud válidas." });
+            return BadRequest(new { message = "El link del mapa debe ser una URL válida." });
         }
 
         var customer = await dbContext.Customers.FirstOrDefaultAsync(x => x.Id == request.CustomerId, cancellationToken);
@@ -240,6 +263,7 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
 
         var scheduledStartUtc = request.ScheduledStart.ToUniversalTime();
         var serviceSummary = FormatServiceSummary(request.ServiceTypes);
+        var cleanedMapLink = string.IsNullOrWhiteSpace(request.MapLink) ? null : request.MapLink.Trim();
 
         var appointment = new ServiceAppointment
         {
@@ -254,8 +278,9 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
             Status = request.Status,
             Address = CleanText(request.Address),
             Notes = CleanText(request.Notes),
-            Latitude = request.Latitude,
-            Longitude = request.Longitude,
+            MapLink = cleanedMapLink,
+            Latitude = null,
+            Longitude = null,
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow,
             CreatedBy = actor.ActorName,
@@ -317,9 +342,9 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
             return BadRequest(new { message = "Debe seleccionar al menos un tipo de servicio." });
         }
 
-        if (!HasValidCoordinates(request.Latitude, request.Longitude))
+        if (!HasValidMapLink(request.MapLink))
         {
-            return BadRequest(new { message = "Las coordenadas deben incluir latitud y longitud válidas." });
+            return BadRequest(new { message = "El link del mapa debe ser una URL válida." });
         }
 
         var appointment = await dbContext.Appointments
@@ -344,6 +369,7 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
         var previousStatus = appointment.Status;
         var statusChanged = previousStatus != request.Status;
         var serviceSummary = FormatServiceSummary(request.ServiceTypes);
+        var cleanedMapLink = string.IsNullOrWhiteSpace(request.MapLink) ? null : request.MapLink.Trim();
 
         appointment.CustomerId = request.CustomerId;
         appointment.TechnicianId = request.TechnicianId;
@@ -357,8 +383,13 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
         appointment.Status = request.Status;
         appointment.Address = CleanText(request.Address);
         appointment.Notes = CleanText(request.Notes);
-        appointment.Latitude = request.Latitude;
-        appointment.Longitude = request.Longitude;
+        appointment.MapLink = cleanedMapLink;
+
+        if (cleanedMapLink is not null)
+        {
+            appointment.Latitude = null;
+            appointment.Longitude = null;
+        }
         appointment.UpdatedAt = DateTimeOffset.UtcNow;
         appointment.UpdatedBy = actor.ActorName;
 

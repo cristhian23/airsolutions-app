@@ -10,8 +10,7 @@ public sealed record CreateAppointmentRequest(
     AppointmentPriority Priority,
     string Address,
     string Notes,
-    decimal? Latitude,
-    decimal? Longitude,
+    string? MapLink,
     AppointmentStatus Status);
 
 public sealed record UpdateAppointmentRequest(
@@ -22,8 +21,7 @@ public sealed record UpdateAppointmentRequest(
     AppointmentPriority Priority,
     string Address,
     string Notes,
-    decimal? Latitude,
-    decimal? Longitude,
+    string? MapLink,
     AppointmentStatus Status);
 
 public sealed record ChangeAppointmentStatusRequest(AppointmentStatus Status);
@@ -44,6 +42,7 @@ public sealed record AppointmentResponse(
     AppointmentStatus Status,
     string Address,
     string Notes,
+    string? MapLink,
     decimal? Latitude,
     decimal? Longitude);
 
