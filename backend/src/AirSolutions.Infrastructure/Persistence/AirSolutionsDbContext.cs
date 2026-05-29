@@ -22,7 +22,7 @@ public class AirSolutionsDbContext(DbContextOptions<AirSolutionsDbContext> optio
         {
             builder.ToTable("users");
             builder.HasKey(x => x.Id);
-            builder.Property(x => x.Username).HasMaxLength(80);
+            builder.Property(x => x.Username).HasMaxLength(80).HasColumnType("citext");
             builder.Property(x => x.PasswordHash).HasMaxLength(500);
             builder.Property(x => x.Role).HasConversion<string>();
             builder.HasIndex(x => x.Username).IsUnique();
