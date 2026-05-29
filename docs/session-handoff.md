@@ -111,6 +111,17 @@ WORK COMPLETED
   - local startup still works after the appointment map-link changes
   - frontend returned 200 on `http://localhost:3000`
   - backend returned 200 on `http://localhost:5098/api/health/ready`
+- Tightened login username handling so authentication is now case-insensitive while still trimming surrounding spaces.
+- Added an EF migration to enforce case-insensitive uniqueness at the PostgreSQL level:
+  - `users.Username` now uses `citext`
+  - the migration fails fast if duplicate usernames already exist differing only by letter case
+- Added an offline `AirSolutions.DbTools` CLI for production-safe data operations without enabling development seeding:
+  - `wipe` truncates EF-mapped app tables without touching `__EFMigrationsHistory`
+  - `seed-people` inserts or updates customers and technicians from JSON
+  - `upsert-users` creates or updates the `admin` and `tecnico` login accounts using the same password hasher as the API
+- Added backend tests covering the case-insensitive login path and the new DbTools command behavior.
+- Switched the tracked development launch profile back to `SeedData__Enabled=false`; local all-in-one startup still enables seeding through `scripts/dev.ps1` when explicitly needed.
+- Intentionally did **not** keep the temporary wrapper PowerShell scripts for DbTools in the tracked branch; the supported interface is the `dotnet run --project backend/src/AirSolutions.DbTools -- ...` command line.
 
 CURRENT STATE
 -------------
@@ -126,6 +137,8 @@ CURRENT STATE
   - direct navigation from notifications into service detail
   - shared header with company logo, greeting, and logged-in user name
 - Appointments now support a direct Google Maps link in both persistence and UI, while still falling back to coordinates when a direct link is not present.
+- Login now tolerates username case differences consistently in both the API query path and PostgreSQL persistence.
+- The repo now includes a production-oriented offline DbTools CLI for customer, technician, and login-user data maintenance.
 - Local development remains convenient:
   - PostgreSQL can be run with Docker Compose using `infra/.env`
   - backend can run with `dotnet run` from `backend/src/AirSolutions.Api`
@@ -148,18 +161,25 @@ PENDING TASKS
   - WhatsApp and call deep links
   - notification back-navigation and deep linking
 - Confirm the latest appointment map-link migration is also applied in Railway/production after this local branch is pushed/deployed.
+- Apply the new `EnforceCaseInsensitiveUniqueUsernames` migration in Railway/production and verify no legacy duplicate usernames block it.
+- Decide whether the next production data load should use the new DbTools JSON flow for customers/technicians and the companion login upsert command.
 
 KEY FILES
 ---------
 - `backend/src/AirSolutions.Api/Program.cs` - now loads `infra/.env` only in Development if no connection string is already configured
 - `backend/src/AirSolutions.Api/Properties/launchSettings.json` - Development launch profile with `SeedData__Enabled=true` and no tracked DB password
+- `backend/src/AirSolutions.Api/Controllers/AuthController.cs` - login lookup now trims and matches usernames case-insensitively
+- `backend/src/AirSolutions.Api/Properties/launchSettings.json` - Development launch profile with `SeedData__Enabled=false` and no tracked DB password
 - `backend/src/AirSolutions.Infrastructure/Persistence/DevelopmentDataSeeder.cs` - dev seeded app users now aligned to `admin/admin1234` and `tecnico/tec1234`
 - `scripts/dev.ps1` - local all-in-one startup flow for DB + backend + frontend
 - `scripts/db-reset.ps1` - local PostgreSQL reset helper using `infra/.env`
 - `infra/.env.example` - local DB variable template
 - `docs/local-environment.md` - updated local run instructions
+- `docs/data-operations.md` - production-safe DbTools usage for wiping, seeding people, and upserting login users
 - `docs/production-runtime.md` - updated Vercel + Railway deployment contract
 - `docs/session-handoff.md` - latest deployment/PWA continuation state
+- `backend/src/AirSolutions.DbTools/` - offline CLI for production-safe database maintenance flows
+- `backend/tests/AirSolutions.Api.Tests/DbTools/` - coverage for wipe, seed-people, and upsert-users commands
 - `frontend/airsolutions-web/next.config.ts` - requires `API_UPSTREAM_ORIGIN` in production builds and rewrites `/api/*`
 - `frontend/airsolutions-web/lib/config.ts` - production defaults to same-origin `/api`
 - `frontend/airsolutions-web/app/manifest.ts` - installable manifest icon entries
@@ -191,13 +211,16 @@ IMPORTANT DECISIONS
 - Keep the app users as:
   - `admin / admin1234`
   - `tecnico / tec1234`
+- Keep username uniqueness case-insensitive at the database layer so `admin`, `Admin`, and `ADMIN` cannot coexist.
 - Do not reintroduce a tracked local DB password just to make `dotnet run` easy.
 - Use Development-only loading of `infra/.env` instead.
+- Keep development seeding opt-in; `dotnet run` from the API launch profile should not reseed data by default.
 - Keep Vercel frontend same-origin through `/api` rewrite to Railway.
 - Do not set `NEXT_PUBLIC_API_BASE_URL` in Vercel unless intentionally overriding the same-origin production path.
 - Keep production seeding disabled.
 - Keep the backend Railway connection string in Npgsql `Host=...;Port=...;Database=...` format instead of a raw PostgreSQL URI.
 - Prefer Railway service-variable references for secrets instead of hardcoding DB credentials in backend env vars.
+- Prefer the tracked `AirSolutions.DbTools` CLI over ad-hoc SQL inserts for production customer, technician, and login-user maintenance.
 - Keep the repaired PNG icon assets as the source of truth for mobile/PWA icons; do not reintroduce the old `app/favicon.ico`.
 - Keep the repo-root `iconos/` directory as a local source/staging area only; the running app should consume copied assets from `frontend/airsolutions-web/public/brand/` and `frontend/airsolutions-web/public/actions/`.
 - Keep the WhatsApp and call actions visible in the service detail UI as explicit mobile-first buttons, with contact text still visible.
@@ -223,6 +246,7 @@ CONTEXT FOR CONTINUATION
 - The latest frontend pass intentionally copied selected source assets from repo-root `iconos/` into frontend `public/` for runtime use; future logo/action icon replacements should update the runtime copies too.
 - The repo still has other local modifications from prior work until they are committed; check git status before assuming the handoff matches `origin/main`.
 - The latest local-only app changes add `MapLink` support end-to-end; the local database already reflects that schema change, but production still depends on the new migration being included in the deployed revision.
+- The latest local backend changes also add case-insensitive username enforcement plus an offline DbTools maintenance path; the tracked approach intentionally excludes temporary wrapper scripts.
 
 TO RESUME TOMORROW
 ------------------

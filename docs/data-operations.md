@@ -95,6 +95,62 @@ Requirements:
 - target database connection URI
 - dump file created by the backup script
 
+## Production DB helper commands
+
+For Railway or any other PostgreSQL environment, use the offline `AirSolutions.DbTools` CLI instead of development seeding.
+
+All commands expect `ConnectionStrings__AirSolutionsDb` to be available in the environment.
+
+### Wipe app data but preserve EF migrations
+
+```powershell
+dotnet run --project backend/src/AirSolutions.DbTools -- wipe --confirm WIPE
+```
+
+This truncates only EF-mapped app tables and intentionally leaves `__EFMigrationsHistory` untouched.
+
+### Insert or update customers and technicians
+
+Prepare a JSON file with this shape:
+
+```json
+{
+  "customers": [
+    { "name": "Cliente Uno", "phone": "809-555-1001" }
+  ],
+  "technicians": [
+    { "name": "Tecnico Uno", "phone": "809-555-2001" }
+  ]
+}
+```
+
+Then run:
+
+```powershell
+dotnet run --project backend/src/AirSolutions.DbTools -- seed-people --input "C:\path\to\people.json"
+```
+
+The operation is idempotent by name and updates phone numbers when the person already exists.
+
+### Create or update login users
+
+Set the passwords as environment variables first:
+
+```powershell
+$env:AIRSOLUTIONS_ADMIN_PASSWORD = "admin1234"
+$env:AIRSOLUTIONS_TECHNICIAN_PASSWORD = "tec1234"
+dotnet run --project backend/src/AirSolutions.DbTools -- upsert-users --technician-name "Luis Mena"
+```
+
+- admin username: `admin`
+- technician username: `tecnico`
+
+Important:
+
+- the technician named in `--technician-name` must already exist in the database
+- passwords are hashed with the same ASP.NET Identity `PasswordHasher<UserAccount>` used by the API login flow
+- this does **not** enable development seeding in production
+
 ## Operational guidance
 
 - Never run development seeding in production
