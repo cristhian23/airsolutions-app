@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AirSolutions.Api\AirSolutions.Api.csproj" />
+    <ProjectReference Include="..\..\src\AirSolutions.DbTools\AirSolutions.DbTools.csproj" />
   </ItemGroup>
 
 </Project>
