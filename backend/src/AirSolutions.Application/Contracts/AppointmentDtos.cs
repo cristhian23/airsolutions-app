@@ -28,6 +28,10 @@ public sealed record ChangeAppointmentStatusRequest(AppointmentStatus Status);
 
 public sealed record AddAppointmentNoteRequest(string Content);
 
+public sealed record CreateCustomerRequest(string Name, string Phone, string? MapLink);
+
+public sealed record UpdateCustomerRequest(string Name, string Phone, string? MapLink);
+
 public sealed record AppointmentResponse(
     Guid Id,
     Guid CustomerId,
@@ -68,7 +72,7 @@ public sealed record AppointmentDetailResponse(
 
 public sealed record TechnicianResponse(Guid Id, string Name, string Phone);
 
-public sealed record CustomerResponse(Guid Id, string Name, string Phone);
+public sealed record CustomerResponse(Guid Id, string Name, string Phone, string? MapLink);
 
 public sealed record NotificationResponse(
     Guid Id,

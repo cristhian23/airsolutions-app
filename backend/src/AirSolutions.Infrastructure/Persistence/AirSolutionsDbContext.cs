@@ -35,6 +35,7 @@ public class AirSolutionsDbContext(DbContextOptions<AirSolutionsDbContext> optio
             builder.HasKey(x => x.Id);
             builder.Property(x => x.Name).HasMaxLength(150);
             builder.Property(x => x.Phone).HasMaxLength(40);
+            builder.Property(x => x.MapLink).HasMaxLength(2000);
         });
 
         modelBuilder.Entity<Technician>(builder =>
