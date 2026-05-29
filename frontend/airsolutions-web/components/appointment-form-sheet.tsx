@@ -49,6 +49,10 @@ function collectSelectedValues(event: React.ChangeEvent<HTMLSelectElement>): App
   return Array.from(event.target.selectedOptions, (option) => option.value as AppointmentFormInput["serviceTypes"][number]);
 }
 
+function getCustomerMapLink(customers: Customer[], customerId: string): string {
+  return customers.find((customer) => customer.id === customerId)?.mapLink ?? "";
+}
+
 export function AppointmentFormSheet({
   open,
   customers,
@@ -93,6 +97,37 @@ export function AppointmentFormSheet({
     }));
   }
 
+  function handleCustomerSearchChange(value: string) {
+    setCustomerSearch(value);
+
+    const normalizedValue = value.trim().toLowerCase();
+    const selectedOption = customerOptions.find((option) => option.label.trim().toLowerCase() === normalizedValue);
+
+    setForm((current) => {
+      if (!value.trim()) {
+        return {
+          ...current,
+          customerId: "",
+          mapLink: "",
+        };
+      }
+
+      if (!selectedOption) {
+        return {
+          ...current,
+          customerId: "",
+          mapLink: "",
+        };
+      }
+
+      return {
+        ...current,
+        customerId: selectedOption.value,
+        mapLink: getCustomerMapLink(customers, selectedOption.value),
+      };
+    });
+  }
+
   if (!open) return null;
 
   return (
@@ -114,13 +149,13 @@ export function AppointmentFormSheet({
           <div className="grid gap-3">
             <label className="form-control w-full">
               <span className="label-text mb-1 text-sm font-medium text-slate-600">Cliente</span>
-              <input
-                list="customer-options"
-                className="input input-bordered w-full"
-                value={customerSearch}
-                onChange={(event) => handleSearchInputChange(event.target.value, customerOptions, "customerId", setCustomerSearch)}
-                placeholder="Escribe y selecciona un cliente"
-              />
+                <input
+                  list="customer-options"
+                  className="input input-bordered w-full"
+                  value={customerSearch}
+                  onChange={(event) => handleCustomerSearchChange(event.target.value)}
+                  placeholder="Escribe y selecciona un cliente"
+                />
               <datalist id="customer-options">
                 {customerOptions.map((customer) => (
                   <option key={customer.value} value={customer.label} />
