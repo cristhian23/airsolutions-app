@@ -24,14 +24,19 @@ public class AuthController(AirSolutionsDbContext dbContext) : ControllerBase
     [HttpPost("login")]
     public async Task<ActionResult<AuthMeResponse>> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
-        var user = await dbContext.Users
+        var normalizedUsername = request.Username.Trim().ToUpperInvariant();
+        var matchingUsers = await dbContext.Users
             .Include(x => x.Technician)
-            .FirstOrDefaultAsync(x => x.Username == request.Username.Trim(), cancellationToken);
+            .Where(x => x.Username.ToUpper() == normalizedUsername)
+            .Take(2)
+            .ToListAsync(cancellationToken);
 
-        if (user is null)
+        if (matchingUsers.Count != 1)
         {
             return Unauthorized(new { message = "Credenciales inválidas." });
         }
+
+        var user = matchingUsers[0];
 
         var verificationResult = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
         if (verificationResult == PasswordVerificationResult.Failed)

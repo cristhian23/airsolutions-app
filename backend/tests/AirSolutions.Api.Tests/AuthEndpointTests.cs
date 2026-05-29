@@ -71,6 +71,22 @@ public class AuthEndpointTests : IClassFixture<TestApplicationFactory>
     }
 
     [Fact]
+    public async Task Login_username_match_is_case_insensitive()
+    {
+        var client = _factory.CreateClient(ClientOptions);
+
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("  AdMiN  ", "admin1234"));
+        var loginBody = await loginResponse.Content.ReadAsStringAsync();
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.OK, loginBody);
+        var me = JsonSerializer.Deserialize<AuthMeResponse>(loginBody, JsonOptions);
+
+        me.Should().NotBeNull();
+        me!.Username.Should().Be("admin");
+        me.ActualRole.Should().Be(UserRole.Admin);
+        me.EffectiveRole.Should().Be(UserRole.Admin);
+    }
+
+    [Fact]
     public async Task Technician_only_sees_their_own_appointments()
     {
         var client = _factory.CreateClient(ClientOptions);
