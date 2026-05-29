@@ -122,6 +122,22 @@ WORK COMPLETED
 - Added backend tests covering the case-insensitive login path and the new DbTools command behavior.
 - Switched the tracked development launch profile back to `SeedData__Enabled=false`; local all-in-one startup still enables seeding through `scripts/dev.ps1` when explicitly needed.
 - Intentionally did **not** keep the temporary wrapper PowerShell scripts for DbTools in the tracked branch; the supported interface is the `dotnet run --project backend/src/AirSolutions.DbTools -- ...` command line.
+- Added customer-level Google Maps link support end-to-end:
+  - `Customer` now includes optional `MapLink`
+  - EF migration `20260529213634_AddCustomerMapLink` adds the column to `customers`
+  - customer DTOs and `/api/customers` responses now expose `MapLink`
+- Added a small admin customer management flow in the frontend:
+  - admin can open a dedicated customer sheet from the home dashboard
+  - admin can create and update customers with name, phone, and optional Google Maps link
+  - customer map links are validated with the same Google Maps URL rules used for appointments
+  - customer management now follows the effective-role/view-as behavior used elsewhere in the app, so viewing as technician hides and blocks those admin actions consistently
+- Updated the appointment creation/edit flow so selecting a customer auto-fills the service `mapLink` from that customer when available.
+- Added admin-only appointment deletion for scheduled services:
+  - new `DELETE /api/appointments/{id}` endpoint
+  - deletion is blocked for `Completado` and `Cancelado`
+  - related notifications are unlinked from the deleted appointment so the notifications UI does not keep broken deep links
+- Added backend tests covering customer create/update behavior and the admin-only appointment deletion flow.
+- Re-verified the latest customer and delete-service work with successful backend tests, clean diagnostics, successful frontend production build with `API_UPSTREAM_ORIGIN`, and local startup checks returning 200 for backend/frontend.
 
 CURRENT STATE
 -------------
@@ -139,6 +155,8 @@ CURRENT STATE
 - Appointments now support a direct Google Maps link in both persistence and UI, while still falling back to coordinates when a direct link is not present.
 - Login now tolerates username case differences consistently in both the API query path and PostgreSQL persistence.
 - The repo now includes a production-oriented offline DbTools CLI for customer, technician, and login-user data maintenance.
+- Customers now support a reusable optional Google Maps link that can seed new appointment map links automatically.
+- Admins now have a lightweight in-app customer management sheet plus the ability to delete non-finalized scheduled services.
 - Local development remains convenient:
   - PostgreSQL can be run with Docker Compose using `infra/.env`
   - backend can run with `dotnet run` from `backend/src/AirSolutions.Api`
@@ -162,15 +180,22 @@ PENDING TASKS
   - notification back-navigation and deep linking
 - Confirm the latest appointment map-link migration is also applied in Railway/production after this local branch is pushed/deployed.
 - Apply the new `EnforceCaseInsensitiveUniqueUsernames` migration in Railway/production and verify no legacy duplicate usernames block it.
+- Apply the new `AddCustomerMapLink` migration in Railway/production before relying on customer-level map links there.
 - Decide whether the next production data load should use the new DbTools JSON flow for customers/technicians and the companion login upsert command.
+- Manually smoke-test the new admin customer sheet and the delete-service path in a browser session to confirm the intended UX around map-link autofill and destructive confirmation.
 
 KEY FILES
 ---------
 - `backend/src/AirSolutions.Api/Program.cs` - now loads `infra/.env` only in Development if no connection string is already configured
 - `backend/src/AirSolutions.Api/Properties/launchSettings.json` - Development launch profile with `SeedData__Enabled=true` and no tracked DB password
 - `backend/src/AirSolutions.Api/Controllers/AuthController.cs` - login lookup now trims and matches usernames case-insensitively
+- `backend/src/AirSolutions.Api/Validation/GoogleMapsLinkValidator.cs` - shared Google Maps URL validation/normalization for appointments and customers
+- `backend/src/AirSolutions.Api/Controllers/CustomersController.cs` - admin customer list/create/update endpoints now include `MapLink`
 - `backend/src/AirSolutions.Api/Properties/launchSettings.json` - Development launch profile with `SeedData__Enabled=false` and no tracked DB password
 - `backend/src/AirSolutions.Infrastructure/Persistence/DevelopmentDataSeeder.cs` - dev seeded app users now aligned to `admin/admin1234` and `tecnico/tec1234`
+- `backend/src/AirSolutions.Domain/Entities/Customer.cs` - customer entity now includes optional `MapLink`
+- `backend/src/AirSolutions.Application/Contracts/AppointmentDtos.cs` - customer contracts now include create/update requests plus `MapLink` in responses
+- `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260529213634_AddCustomerMapLink.cs` - migration adding `MapLink` to `customers`
 - `scripts/dev.ps1` - local all-in-one startup flow for DB + backend + frontend
 - `scripts/db-reset.ps1` - local PostgreSQL reset helper using `infra/.env`
 - `infra/.env.example` - local DB variable template
@@ -189,8 +214,9 @@ KEY FILES
 - `frontend/airsolutions-web/public/pwa/` - PWA icon assets used by the manifest and iOS metadata
 - `frontend/airsolutions-web/components/app-shell.tsx` - shared header with company logo, greeting, logged-in user name, and notifications entry
 - `frontend/airsolutions-web/components/home-screen.tsx` - home list filter, next-job card, and technician/admin dashboard adjustments
-- `frontend/airsolutions-web/components/appointment-form-sheet.tsx` - appointment create/edit UI including direct Google Maps link input and preview
-- `frontend/airsolutions-web/app/servicios/[id]/page.tsx` - service detail contact actions, schedule display, map button, and status actions
+- `frontend/airsolutions-web/components/customer-form-sheet.tsx` - admin customer management UI for create/update and saved map links
+- `frontend/airsolutions-web/components/appointment-form-sheet.tsx` - appointment create/edit UI including direct Google Maps link input, preview, and customer-based autofill
+- `frontend/airsolutions-web/app/servicios/[id]/page.tsx` - service detail contact actions, schedule display, map button, status actions, and admin-only delete action
 - `frontend/airsolutions-web/app/notificaciones/page.tsx` - deep-linkable notifications and back-navigation
 - `frontend/airsolutions-web/components/status-badge.tsx` - UI label/visual state presentation
 - `frontend/airsolutions-web/components/service-card.tsx` - service list time formatting
@@ -226,6 +252,8 @@ IMPORTANT DECISIONS
 - Keep the WhatsApp and call actions visible in the service detail UI as explicit mobile-first buttons, with contact text still visible.
 - Keep technician progression linear from `Pendiente` → `Confirmado` → `En Camino` → `Trabajando` → `Completado`.
 - Keep direct map links optional; when present, prefer them over generated coordinate URLs in the UI.
+- Keep customer `MapLink` as a reusable default for new appointments, but continue storing the final chosen `mapLink` on the appointment itself.
+- Keep appointment deletion restricted to admins and only for non-finalized scheduled services; do not allow deleting completed/cancelled records.
 - If push notifications are added later, do not cache authenticated API flows in the service worker.
 
 EXPLICIT CONSTRAINTS
@@ -247,6 +275,7 @@ CONTEXT FOR CONTINUATION
 - The repo still has other local modifications from prior work until they are committed; check git status before assuming the handoff matches `origin/main`.
 - The latest local-only app changes add `MapLink` support end-to-end; the local database already reflects that schema change, but production still depends on the new migration being included in the deployed revision.
 - The latest local backend changes also add case-insensitive username enforcement plus an offline DbTools maintenance path; the tracked approach intentionally excludes temporary wrapper scripts.
+- The latest local changes also add a customer-management path and scheduled-service deletion path; production will need the customer `MapLink` migration before that part is fully usable there.
 
 TO RESUME TOMORROW
 ------------------
