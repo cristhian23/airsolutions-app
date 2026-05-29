@@ -7,6 +7,7 @@ import type {
   AppointmentStatus,
   AuthMe,
   Customer,
+  CustomerFormInput,
   NotificationItem,
   Technician,
 } from "@/lib/types";
@@ -127,6 +128,28 @@ export async function getCustomers(): Promise<Customer[]> {
   return request<Customer[]>("/customers");
 }
 
+export async function createCustomer(input: CustomerFormInput): Promise<Customer> {
+  return request<Customer>("/customers", {
+    method: "POST",
+    body: JSON.stringify({
+      name: input.name.trim(),
+      phone: input.phone.trim(),
+      mapLink: parseMapLink(input.mapLink),
+    }),
+  });
+}
+
+export async function updateCustomer(id: string, input: CustomerFormInput): Promise<Customer> {
+  return request<Customer>(`/customers/${id}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      name: input.name.trim(),
+      phone: input.phone.trim(),
+      mapLink: parseMapLink(input.mapLink),
+    }),
+  });
+}
+
 export async function createAppointment(input: AppointmentFormInput): Promise<AppointmentDetail> {
   return request<AppointmentDetail>("/appointments", {
     method: "POST",
@@ -138,6 +161,12 @@ export async function updateAppointment(id: string, input: AppointmentFormInput)
   return request<Appointment>(`/appointments/${id}`, {
     method: "PUT",
     body: JSON.stringify(toAppointmentPayload(input)),
+  });
+}
+
+export async function deleteAppointment(id: string): Promise<void> {
+  await request<void>(`/appointments/${id}`, {
+    method: "DELETE",
   });
 }
 

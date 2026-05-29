@@ -81,6 +81,13 @@ export interface Customer {
   id: string;
   name: string;
   phone: string;
+  mapLink: string | null;
+}
+
+export interface CustomerFormInput {
+  name: string;
+  phone: string;
+  mapLink: string;
 }
 
 export interface AppointmentFormInput {
