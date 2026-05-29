@@ -4,6 +4,7 @@ using AirSolutions.Domain.Entities;
 using AirSolutions.Domain.Enums;
 using AirSolutions.Domain.Services;
 using AirSolutions.Infrastructure.Persistence;
+using AirSolutions.Api.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -41,31 +42,14 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
         return latitude.Value is >= -90 and <= 90 && longitude.Value is >= -180 and <= 180;
     }
 
-    private static bool HasValidMapLink(string? mapLink)
-    {
-        if (string.IsNullOrWhiteSpace(mapLink))
-        {
-            return true;
-        }
-
-        if (!Uri.TryCreate(mapLink.Trim(), UriKind.Absolute, out var uri))
-        {
-            return false;
-        }
-
-        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-        {
-            return false;
-        }
-
-        var host = uri.Host.ToLowerInvariant();
-
-        return host is "maps.app.goo.gl" or "goo.gl" or "google.com" or "www.google.com" or "maps.google.com";
-    }
-
     private static bool TechnicianOwnsAppointment(AuthenticatedActorContext actor, ServiceAppointment appointment)
     {
         return actor.TechnicianId.HasValue && appointment.TechnicianId == actor.TechnicianId.Value;
+    }
+
+    private static bool CanBeDeleted(AppointmentStatus status)
+    {
+        return status is not AppointmentStatus.Completado and not AppointmentStatus.Cancelado;
     }
 
     [HttpGet("appointments")]
@@ -248,7 +232,7 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
             return BadRequest(new { message = "Debe seleccionar al menos un tipo de servicio." });
         }
 
-        if (!HasValidMapLink(request.MapLink))
+        if (!GoogleMapsLinkValidator.IsValid(request.MapLink))
         {
             return BadRequest(new { message = "El link del mapa debe ser una URL válida." });
         }
@@ -263,7 +247,7 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
 
         var scheduledStartUtc = request.ScheduledStart.ToUniversalTime();
         var serviceSummary = FormatServiceSummary(request.ServiceTypes);
-        var cleanedMapLink = string.IsNullOrWhiteSpace(request.MapLink) ? null : request.MapLink.Trim();
+        var cleanedMapLink = GoogleMapsLinkValidator.Normalize(request.MapLink);
 
         var appointment = new ServiceAppointment
         {
@@ -342,7 +326,7 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
             return BadRequest(new { message = "Debe seleccionar al menos un tipo de servicio." });
         }
 
-        if (!HasValidMapLink(request.MapLink))
+        if (!GoogleMapsLinkValidator.IsValid(request.MapLink))
         {
             return BadRequest(new { message = "El link del mapa debe ser una URL válida." });
         }
@@ -369,7 +353,7 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
         var previousStatus = appointment.Status;
         var statusChanged = previousStatus != request.Status;
         var serviceSummary = FormatServiceSummary(request.ServiceTypes);
-        var cleanedMapLink = string.IsNullOrWhiteSpace(request.MapLink) ? null : request.MapLink.Trim();
+        var cleanedMapLink = GoogleMapsLinkValidator.Normalize(request.MapLink);
 
         appointment.CustomerId = request.CustomerId;
         appointment.TechnicianId = request.TechnicianId;
@@ -439,6 +423,44 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
         await dbContext.Entry(appointment).Reference(x => x.Customer).LoadAsync(cancellationToken);
         await dbContext.Entry(appointment).Reference(x => x.Technician).LoadAsync(cancellationToken);
         return Ok(appointment.ToResponse());
+    }
+
+    [HttpDelete("appointments/{id:guid}")]
+    public async Task<IActionResult> DeleteAppointment(Guid id, CancellationToken cancellationToken)
+    {
+        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
+
+        if (actor.EffectiveRole != UserRole.Admin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var appointment = await dbContext.Appointments
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (appointment is null)
+        {
+            return NotFound();
+        }
+
+        if (!CanBeDeleted(appointment.Status))
+        {
+            return BadRequest(new { message = "Solo se pueden eliminar servicios agendados que no estén completados o cancelados." });
+        }
+
+        var relatedNotifications = await dbContext.Notifications
+            .Where(x => x.AppointmentId == id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var notification in relatedNotifications)
+        {
+            notification.AppointmentId = null;
+        }
+
+        dbContext.Appointments.Remove(appointment);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return NoContent();
     }
 
     [HttpPost("appointments/{id:guid}/status")]

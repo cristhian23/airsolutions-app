@@ -7,7 +7,7 @@ import { useParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
-import { addAppointmentNote, changeAppointmentStatus, getAppointmentDetail, ApiError } from "@/lib/api";
+import { addAppointmentNote, changeAppointmentStatus, deleteAppointment, getAppointmentDetail, ApiError } from "@/lib/api";
 import { formatAppointmentStatus, formatServiceTypes, getAllowedNextStatuses } from "@/lib/appointment-utils";
 import { buildTelUrl, buildWhatsAppUrl } from "@/lib/contact-utils";
 import { buildGoogleMapsUrl, parseMapLink } from "@/lib/location-utils";
@@ -141,6 +141,31 @@ export default function AppointmentDetailPage() {
     }
   }
 
+  async function handleDeleteAppointment() {
+    if (!detail) {
+      return;
+    }
+
+    const confirmed = window.confirm(`¿Eliminar el servicio de ${detail.appointment.customerName}? Esta acción no se puede deshacer.`);
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setWorking(true);
+      await deleteAppointment(params.id);
+      router.replace("/");
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo eliminar el servicio.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
   if (authLoading || !me) {
     return <div className="app-surface min-h-screen"><div className="mx-auto max-w-md px-4 py-6"><div className="skeleton h-40 w-full rounded-[2rem]" /></div></div>;
   }
@@ -215,6 +240,11 @@ export default function AppointmentDetailPage() {
               {me.effectiveRole === "Admin" && detail.appointment.status !== "Cancelado" ? (
                 <button type="button" className="btn btn-outline btn-error btn-sm" disabled={working} onClick={() => void handleStatusChange("Cancelado") }>
                   Cancelar servicio
+                </button>
+              ) : null}
+              {me.effectiveRole === "Admin" && detail.appointment.status !== "Completado" && detail.appointment.status !== "Cancelado" ? (
+                <button type="button" className="btn btn-error btn-sm" disabled={working} onClick={() => void handleDeleteAppointment()}>
+                  Eliminar servicio
                 </button>
               ) : null}
             </div>
