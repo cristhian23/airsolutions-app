@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
 import { AppointmentFormSheet } from "@/components/appointment-form-sheet";
+import { CustomerFormSheet } from "@/components/customer-form-sheet";
 import { ServiceCard } from "@/components/service-card";
-import { createAppointment, getAppointments, getCustomers, getTechnicians, updateAppointment, ApiError } from "@/lib/api";
+import { createAppointment, createCustomer, getAppointments, getCustomers, getTechnicians, updateAppointment, updateCustomer, ApiError } from "@/lib/api";
 import { statuses } from "@/lib/appointment-utils";
-import type { Appointment, AppointmentFormInput, Customer, Technician } from "@/lib/types";
+import type { Appointment, AppointmentFormInput, Customer, CustomerFormInput, Technician } from "@/lib/types";
 
 type CalendarView = "day" | "week" | "month";
 type StatusFilter = "all" | Appointment["status"];
@@ -67,6 +68,9 @@ export function HomeScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [switchingView, setSwitchingView] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [customerFormOpen, setCustomerFormOpen] = useState(false);
+  const [customerSubmitting, setCustomerSubmitting] = useState(false);
+  const [customerError, setCustomerError] = useState<string | null>(null);
 
   const range = useMemo(() => getRange(view), [view]);
   const canManageAppointments = me?.effectiveRole === "Admin";
@@ -170,6 +174,46 @@ export function HomeScreen() {
     }
   }
 
+  async function handleCreateCustomer(input: CustomerFormInput) {
+    setCustomerSubmitting(true);
+    setCustomerError(null);
+
+    try {
+      await createCustomer(input);
+      await loadAll();
+      setCustomerFormOpen(false);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setCustomerError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo crear el cliente.");
+    } finally {
+      setCustomerSubmitting(false);
+    }
+  }
+
+  async function handleUpdateCustomer(id: string, input: CustomerFormInput) {
+    setCustomerSubmitting(true);
+    setCustomerError(null);
+
+    try {
+      await updateCustomer(id, input);
+      await loadAll();
+      setCustomerFormOpen(false);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setCustomerError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo actualizar el cliente.");
+    } finally {
+      setCustomerSubmitting(false);
+    }
+  }
+
   async function handleLogout() {
     await logout();
     router.replace("/login");
@@ -258,9 +302,21 @@ export function HomeScreen() {
         </div>
 
         {canManageAppointments ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => { setEditing(null); setFormOpen(true); setFormError(null); }}>
-            Nuevo servicio
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                setCustomerFormOpen(true);
+                setCustomerError(null);
+              }}
+            >
+              Clientes
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => { setEditing(null); setFormOpen(true); setFormError(null); }}>
+              Nuevo servicio
+            </button>
+          </div>
         ) : null}
       </section>
 
@@ -357,6 +413,21 @@ export function HomeScreen() {
             setFormError(null);
           }}
           onSubmit={handleSubmit}
+        />
+      ) : null}
+
+      {canManageAppointments ? (
+        <CustomerFormSheet
+          open={customerFormOpen}
+          customers={customers}
+          submitting={customerSubmitting}
+          error={customerError}
+          onClose={() => {
+            setCustomerFormOpen(false);
+            setCustomerError(null);
+          }}
+          onCreate={handleCreateCustomer}
+          onUpdate={handleUpdateCustomer}
         />
       ) : null}
     </AppShell>
