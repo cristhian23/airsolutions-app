@@ -8,7 +8,7 @@
       "applicationUrl": "http://localhost:5098",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "SeedData__Enabled": "true"
+        "SeedData__Enabled": "false"
       }
     }
   }
