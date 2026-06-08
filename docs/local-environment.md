@@ -22,6 +22,16 @@ Optional development seed flag:
 
 Without that flag, the sample development data will not be inserted.
 
+### Local evidence storage integration
+
+If you want to test the service-evidence photo flow against Supabase Storage from local `dotnet run`, also set these environment variables for the backend process:
+
+- `SUPABASE_URL=https://your-project.supabase.co`
+- `SUPABASE_SERVICE_ROLE_KEY=<server-only secret>`
+- `SUPABASE_BUCKET_SERVICE_EVIDENCE=service-evidence`
+
+These values are **not** auto-loaded from `infra/.env` and should not be committed. They are only needed when you want real evidence uploads, signed-image viewing, or evidence deletion to hit Supabase from local development.
+
 ## Frontend
 
 Create `frontend/airsolutions-web/.env.local` from `frontend/airsolutions-web/.env.example` and set:
@@ -48,6 +58,8 @@ Recommended local dev flow:
    - enable development seeding
    - start the frontend dev server
 
+If you want the new evidence flow to work end-to-end in local development, launch the backend with the Supabase variables in the same shell session before `dotnet run`, or extend your local launch workflow to provide them.
+
 If you only want the backend, you can run this from `backend/src/AirSolutions.Api` after PostgreSQL is up:
 
 `dotnet run`
@@ -58,3 +70,21 @@ Seeded development accounts:
 - technician user: `tecnico` / `tec1234`
 
 If you want a clean local database, run `./scripts/db-reset.ps1` first.
+
+## Local evidence flow summary
+
+The technician evidence flow now works like this:
+
+- `En Camino -> Trabajando` requires at least 1 start photo
+- `Trabajando -> Completado` requires at least 1 completed photo
+- maximum 2 start photos and 2 completed photos per appointment
+- images are compressed client-side before upload to:
+  - WebP
+  - quality `0.8`
+  - max dimensions `1280x1280`
+  - max size `2 MB`
+- evidence files are stored in Supabase Storage under:
+  - `evidences/{serviceId}/start/{file}.webp`
+  - `evidences/{serviceId}/completed/{file}.webp`
+- the service detail gallery loads signed URLs on demand from the backend
+- gallery items can now be deleted from the popup, which removes them from both Supabase Storage and the app database

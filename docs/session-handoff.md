@@ -138,6 +138,31 @@ WORK COMPLETED
   - related notifications are unlinked from the deleted appointment so the notifications UI does not keep broken deep links
 - Added backend tests covering customer create/update behavior and the admin-only appointment deletion flow.
 - Re-verified the latest customer and delete-service work with successful backend tests, clean diagnostics, successful frontend production build with `API_UPSTREAM_ORIGIN`, and local startup checks returning 200 for backend/frontend.
+- Added end-to-end service evidence photo support backed by private Supabase Storage:
+  - new `AppointmentEvidence` persistence model plus EF migration `20260608200957_AddAppointmentEvidence`
+  - backend uploads evidence images to Supabase under `evidences/{serviceId}/start|completed/{file}.webp`
+  - backend generates signed URLs on demand for the gallery popup
+  - backend now blocks `En Camino -> Trabajando` until at least one start photo exists
+  - backend now blocks `Trabajando -> Completado` until required evidence exists
+  - admins cannot create a brand-new appointment directly in `Trabajando` or `Completado`
+- Added frontend evidence UX in the service detail page:
+  - mobile file-picker buttons for start/final evidence uploads
+  - client-side image compression to WebP, quality `0.8`, max `1280x1280`, max `2 MB`
+  - gallery popup that lazily loads signed image URLs only when opened
+- Fixed the local Supabase integration details for evidences:
+  - upload now uses the Storage request shape Supabase expects
+  - signed URL parsing now accepts the raw `signedURL` field returned by Supabase Storage
+- Added evidence deletion from the gallery popup:
+  - each image now has a delete action in the popup
+  - deleting an evidence removes it from both Supabase Storage and `appointment_evidences`
+  - deleting the last required evidence is blocked when it would leave the current appointment status invalid
+- Re-verified the evidence flow with successful backend tests, successful frontend build, and manual local validation against the real Supabase bucket for:
+  - upload start evidence
+  - unlock `Trabajando`
+  - upload completed evidence
+  - unlock `Completado`
+  - open the gallery popup with rendered signed-image previews
+  - delete gallery evidence and refresh counts/UI
 
 CURRENT STATE
 -------------
@@ -157,6 +182,7 @@ CURRENT STATE
 - The repo now includes a production-oriented offline DbTools CLI for customer, technician, and login-user data maintenance.
 - Customers now support a reusable optional Google Maps link that can seed new appointment map links automatically.
 - Admins now have a lightweight in-app customer management sheet plus the ability to delete non-finalized scheduled services.
+- Appointments now also support evidence photo upload, signed-image viewing, and gallery deletion backed by Supabase Storage.
 - Local development remains convenient:
   - PostgreSQL can be run with Docker Compose using `infra/.env`
   - backend can run with `dotnet run` from `backend/src/AirSolutions.Api`
@@ -183,6 +209,7 @@ PENDING TASKS
 - Apply the new `AddCustomerMapLink` migration in Railway/production before relying on customer-level map links there.
 - Decide whether the next production data load should use the new DbTools JSON flow for customers/technicians and the companion login upsert command.
 - Manually smoke-test the new admin customer sheet and the delete-service path in a browser session to confirm the intended UX around map-link autofill and destructive confirmation.
+- Add concurrency hardening around evidence deletion if multi-device or simultaneous delete attempts become a real production concern.
 
 KEY FILES
 ---------
@@ -205,6 +232,11 @@ KEY FILES
 - `docs/session-handoff.md` - latest deployment/PWA continuation state
 - `backend/src/AirSolutions.DbTools/` - offline CLI for production-safe database maintenance flows
 - `backend/tests/AirSolutions.Api.Tests/DbTools/` - coverage for wipe, seed-people, and upsert-users commands
+- `backend/src/AirSolutions.Domain/Entities/AppointmentEvidence.cs` - evidence metadata entity linked to appointments
+- `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260608200957_AddAppointmentEvidence.cs` - migration adding `appointment_evidences`
+- `backend/src/AirSolutions.Infrastructure/Storage/SupabaseAppointmentEvidenceStorage.cs` - backend-only Supabase Storage adapter for upload, sign, and delete
+- `frontend/airsolutions-web/components/appointment-evidence-gallery-sheet.tsx` - gallery popup with signed-image rendering and delete action
+- `frontend/airsolutions-web/lib/image-utils.ts` - client-side evidence compression helpers
 - `frontend/airsolutions-web/next.config.ts` - requires `API_UPSTREAM_ORIGIN` in production builds and rewrites `/api/*`
 - `frontend/airsolutions-web/lib/config.ts` - production defaults to same-origin `/api`
 - `frontend/airsolutions-web/app/manifest.ts` - installable manifest icon entries
@@ -254,6 +286,8 @@ IMPORTANT DECISIONS
 - Keep direct map links optional; when present, prefer them over generated coordinate URLs in the UI.
 - Keep customer `MapLink` as a reusable default for new appointments, but continue storing the final chosen `mapLink` on the appointment itself.
 - Keep appointment deletion restricted to admins and only for non-finalized scheduled services; do not allow deleting completed/cancelled records.
+- Keep evidence images stored in a private Supabase bucket and accessed only through backend-generated signed URLs.
+- Keep evidence deletion available from the gallery popup, but block deleting the last required evidence if that would invalidate the current appointment status.
 - If push notifications are added later, do not cache authenticated API flows in the service worker.
 
 EXPLICIT CONSTRAINTS
@@ -276,6 +310,7 @@ CONTEXT FOR CONTINUATION
 - The latest local-only app changes add `MapLink` support end-to-end; the local database already reflects that schema change, but production still depends on the new migration being included in the deployed revision.
 - The latest local backend changes also add case-insensitive username enforcement plus an offline DbTools maintenance path; the tracked approach intentionally excludes temporary wrapper scripts.
 - The latest local changes also add a customer-management path and scheduled-service deletion path; production will need the customer `MapLink` migration before that part is fully usable there.
+- The latest local changes also add service evidence photos through Supabase Storage; local end-to-end testing requires the backend process to receive `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET_SERVICE_EVIDENCE` explicitly.
 
 TO RESUME TOMORROW
 ------------------
