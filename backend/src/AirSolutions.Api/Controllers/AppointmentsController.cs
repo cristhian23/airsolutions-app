@@ -4,6 +4,7 @@ using AirSolutions.Domain.Entities;
 using AirSolutions.Domain.Enums;
 using AirSolutions.Domain.Services;
 using AirSolutions.Infrastructure.Persistence;
+using AirSolutions.Infrastructure.Storage;
 using AirSolutions.Api.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,8 +17,12 @@ namespace AirSolutions.Api.Controllers;
 [ApiController]
 [Route("api")]
 [Authorize]
-public class AppointmentsController(AirSolutionsDbContext dbContext) : ControllerBase
+public class AppointmentsController(
+    AirSolutionsDbContext dbContext,
+    IAppointmentEvidenceStorage evidenceStorage) : ControllerBase
 {
+    private const int SignedEvidenceUrlLifetimeSeconds = 300;
+
     private static string CleanText(string? value) => value?.Trim() ?? string.Empty;
 
     private static string FormatServiceSummary(IReadOnlyList<ServiceType> serviceTypes) => string.Join(", ", serviceTypes);
@@ -50,6 +55,137 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
     private static bool CanBeDeleted(AppointmentStatus status)
     {
         return status is not AppointmentStatus.Completado and not AppointmentStatus.Cancelado;
+    }
+
+    private static bool CanCreateAppointmentInStatus(AppointmentStatus status)
+    {
+        return status is not AppointmentStatus.Trabajando and not AppointmentStatus.Completado;
+    }
+
+    private static bool TryParseEvidencePhase(string? value, out AppointmentEvidencePhase phase)
+    {
+        if (string.Equals(value, "start", StringComparison.OrdinalIgnoreCase))
+        {
+            phase = AppointmentEvidencePhase.Start;
+            return true;
+        }
+
+        if (string.Equals(value, "completed", StringComparison.OrdinalIgnoreCase))
+        {
+            phase = AppointmentEvidencePhase.Completed;
+            return true;
+        }
+
+        phase = default;
+        return false;
+    }
+
+    private static string ToEvidencePhaseValue(AppointmentEvidencePhase phase)
+    {
+        return AppointmentEvidencePolicy.ToStorageSegment(phase);
+    }
+
+    private static string BuildEvidenceStoragePath(Guid appointmentId, AppointmentEvidencePhase phase)
+    {
+        return $"evidences/{appointmentId}/{AppointmentEvidencePolicy.ToStorageSegment(phase)}/{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}.webp";
+    }
+
+    private static string? GetEvidenceUploadStatusError(AppointmentStatus status, AppointmentEvidencePhase phase)
+    {
+        if (AppointmentEvidencePolicy.CanUpload(status, phase))
+        {
+            return null;
+        }
+
+        return phase == AppointmentEvidencePhase.Start
+            ? "Las fotos de inicio solo se pueden subir cuando el servicio está En Camino o Trabajando."
+            : "Las fotos finales solo se pueden subir cuando el servicio está Trabajando.";
+    }
+
+    private async Task<AppointmentEvidenceSummaryResponse> BuildEvidenceSummaryAsync(
+        Guid appointmentId,
+        AppointmentStatus status,
+        CancellationToken cancellationToken)
+    {
+        var phaseCounts = await dbContext.AppointmentEvidences
+            .Where(x => x.AppointmentId == appointmentId)
+            .GroupBy(x => x.Phase)
+            .Select(group => new { Phase = group.Key, Count = group.Count() })
+            .ToListAsync(cancellationToken);
+
+        var startCount = phaseCounts.FirstOrDefault(x => x.Phase == AppointmentEvidencePhase.Start)?.Count ?? 0;
+        var completedCount = phaseCounts.FirstOrDefault(x => x.Phase == AppointmentEvidencePhase.Completed)?.Count ?? 0;
+
+        return new AppointmentEvidenceSummaryResponse(
+            startCount,
+            completedCount,
+            AppointmentEvidencePolicy.MaxFilesPerPhase,
+            AppointmentEvidencePolicy.MinimumRequiredFilesPerPhase,
+            AppointmentEvidencePolicy.CanUpload(status, AppointmentEvidencePhase.Start),
+            AppointmentEvidencePolicy.CanUpload(status, AppointmentEvidencePhase.Completed));
+    }
+
+    private async Task<string?> GetEvidenceRequirementErrorAsync(
+        Guid appointmentId,
+        AppointmentStatus nextStatus,
+        CancellationToken cancellationToken)
+    {
+        if (nextStatus is not AppointmentStatus.Trabajando and not AppointmentStatus.Completado)
+        {
+            return null;
+        }
+
+        var summary = await BuildEvidenceSummaryAsync(appointmentId, nextStatus, cancellationToken);
+
+        if (nextStatus == AppointmentStatus.Trabajando && summary.StartCount < AppointmentEvidencePolicy.MinimumRequiredFilesPerPhase)
+        {
+            return "Debes subir al menos una foto de inicio antes de pasar el servicio a Trabajando.";
+        }
+
+        if (nextStatus == AppointmentStatus.Completado)
+        {
+            var missingStart = summary.StartCount < AppointmentEvidencePolicy.MinimumRequiredFilesPerPhase;
+            var missingCompleted = summary.CompletedCount < AppointmentEvidencePolicy.MinimumRequiredFilesPerPhase;
+
+            if (missingStart && missingCompleted)
+            {
+                return "Debes subir al menos una foto de inicio y una foto final antes de completar el servicio.";
+            }
+
+            if (missingStart)
+            {
+                return "Debes subir al menos una foto de inicio antes de completar el servicio.";
+            }
+
+            if (missingCompleted)
+            {
+                return "Debes subir al menos una foto final antes de completar el servicio.";
+            }
+        }
+
+        return null;
+    }
+
+    private static string? GetEvidenceDeletionError(AppointmentStatus currentStatus, AppointmentEvidencePhase phase, int remainingCount)
+    {
+        if (remainingCount >= AppointmentEvidencePolicy.MinimumRequiredFilesPerPhase)
+        {
+            return null;
+        }
+
+        if (phase == AppointmentEvidencePhase.Start && currentStatus is AppointmentStatus.Trabajando or AppointmentStatus.Completado)
+        {
+            return currentStatus == AppointmentStatus.Trabajando
+                ? "No puedes borrar la última foto de inicio mientras el servicio esté en Trabajando."
+                : "No puedes borrar la última foto de inicio mientras el servicio esté Completado.";
+        }
+
+        if (phase == AppointmentEvidencePhase.Completed && currentStatus == AppointmentStatus.Completado)
+        {
+            return "No puedes borrar la última foto final mientras el servicio esté Completado.";
+        }
+
+        return null;
     }
 
     [HttpGet("appointments")]
@@ -141,7 +277,9 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
                 x.CreatedAt))
             .ToListAsync(cancellationToken);
 
-        return Ok(new AppointmentDetailResponse(appointment.ToResponse(), events, notes));
+        var evidenceSummary = await BuildEvidenceSummaryAsync(appointment.Id, appointment.Status, cancellationToken);
+
+        return Ok(new AppointmentDetailResponse(appointment.ToResponse(), events, notes, evidenceSummary));
     }
 
     [HttpGet("appointments/{id:guid}/events")]
@@ -175,6 +313,110 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
             .ToListAsync(cancellationToken);
 
         return Ok(events);
+    }
+
+    [HttpGet("appointments/{id:guid}/evidences")]
+    public async Task<ActionResult<AppointmentEvidenceGalleryResponse>> GetEvidences(Guid id, CancellationToken cancellationToken)
+    {
+        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
+        var appointment = await dbContext.Appointments
+            .Include(x => x.Technician)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (appointment is null)
+        {
+            return NotFound();
+        }
+
+        if (actor.EffectiveRole == UserRole.Technician && !TechnicianOwnsAppointment(actor, appointment))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!evidenceStorage.IsConfigured)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "El almacenamiento de evidencias no está configurado todavía." });
+        }
+
+        var evidences = await dbContext.AppointmentEvidences
+            .Where(x => x.AppointmentId == id)
+            .OrderByDescending(x => x.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        var mapped = await Task.WhenAll(evidences.Select(async evidence =>
+        {
+            var signedUrl = await evidenceStorage.CreateSignedReadUrlAsync(
+                evidence.StoragePath,
+                TimeSpan.FromSeconds(SignedEvidenceUrlLifetimeSeconds),
+                cancellationToken);
+
+            return new AppointmentEvidenceResponse(
+                evidence.Id,
+                ToEvidencePhaseValue(evidence.Phase),
+                signedUrl,
+                evidence.ContentType,
+                evidence.SizeBytes,
+                evidence.UploadedByName,
+                evidence.UploadedByRole,
+                evidence.CreatedAt);
+        }));
+
+        return Ok(new AppointmentEvidenceGalleryResponse(
+            mapped.Where(x => x.Phase == "start").ToList(),
+            mapped.Where(x => x.Phase == "completed").ToList()));
+    }
+
+    [HttpDelete("appointments/{id:guid}/evidences/{evidenceId:guid}")]
+    public async Task<ActionResult<AppointmentEvidenceSummaryResponse>> DeleteEvidence(
+        Guid id,
+        Guid evidenceId,
+        CancellationToken cancellationToken)
+    {
+        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
+        var appointment = await dbContext.Appointments
+            .Include(x => x.Technician)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (appointment is null)
+        {
+            return NotFound();
+        }
+
+        if (actor.EffectiveRole == UserRole.Technician && !TechnicianOwnsAppointment(actor, appointment))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!evidenceStorage.IsConfigured)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "El almacenamiento de evidencias no está configurado todavía." });
+        }
+
+        var evidence = await dbContext.AppointmentEvidences
+            .FirstOrDefaultAsync(x => x.Id == evidenceId && x.AppointmentId == id, cancellationToken);
+
+        if (evidence is null)
+        {
+            return NotFound();
+        }
+
+        var samePhaseCount = await dbContext.AppointmentEvidences
+            .CountAsync(x => x.AppointmentId == id && x.Phase == evidence.Phase, cancellationToken);
+        var remainingCount = Math.Max(0, samePhaseCount - 1);
+        var deletionError = GetEvidenceDeletionError(appointment.Status, evidence.Phase, remainingCount);
+
+        if (deletionError is not null)
+        {
+            return BadRequest(new { message = deletionError });
+        }
+
+        await evidenceStorage.DeleteAsync(evidence.StoragePath, cancellationToken);
+        dbContext.AppointmentEvidences.Remove(evidence);
+        appointment.UpdatedAt = DateTimeOffset.UtcNow;
+        appointment.UpdatedBy = actor.ActorName;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Ok(await BuildEvidenceSummaryAsync(appointment.Id, appointment.Status, cancellationToken));
     }
 
     [HttpGet("my-agenda")]
@@ -235,6 +477,11 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
         if (!GoogleMapsLinkValidator.IsValid(request.MapLink))
         {
             return BadRequest(new { message = "El link del mapa debe ser una URL válida." });
+        }
+
+        if (!CanCreateAppointmentInStatus(request.Status))
+        {
+            return BadRequest(new { message = "No puedes crear un servicio directamente en Trabajando o Completado sin evidencias." });
         }
 
         var customer = await dbContext.Customers.FirstOrDefaultAsync(x => x.Id == request.CustomerId, cancellationToken);
@@ -298,7 +545,11 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
             .Include(x => x.Technician)
             .FirstAsync(x => x.Id == appointment.Id, cancellationToken);
 
-        var detail = new AppointmentDetailResponse(created.ToResponse(), [], []);
+        var detail = new AppointmentDetailResponse(
+            created.ToResponse(),
+            [],
+            [],
+            await BuildEvidenceSummaryAsync(created.Id, created.Status, cancellationToken));
 
         return CreatedAtAction(nameof(GetAppointment), new { id = created.Id }, detail);
     }
@@ -384,6 +635,12 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
                 return BadRequest(new { message = "Transición de estado no permitida." });
             }
 
+            var evidenceRequirementError = await GetEvidenceRequirementErrorAsync(appointment.Id, request.Status, cancellationToken);
+            if (evidenceRequirementError is not null)
+            {
+                return BadRequest(new { message = evidenceRequirementError });
+            }
+
             dbContext.StatusEvents.Add(new ServiceStatusEvent
             {
                 Id = Guid.NewGuid(),
@@ -463,6 +720,111 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
         return NoContent();
     }
 
+    [HttpPost("appointments/{id:guid}/evidences")]
+    [RequestFormLimits(MultipartBodyLengthLimit = 4_500_000)]
+    [RequestSizeLimit(4_500_000)]
+    public async Task<ActionResult<AppointmentEvidenceSummaryResponse>> UploadEvidence(
+        Guid id,
+        [FromForm] string phase,
+        [FromForm] List<IFormFile> files,
+        CancellationToken cancellationToken)
+    {
+        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
+        var appointment = await dbContext.Appointments
+            .Include(x => x.Technician)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (appointment is null)
+        {
+            return NotFound();
+        }
+
+        if (actor.EffectiveRole == UserRole.Technician && !TechnicianOwnsAppointment(actor, appointment))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!TryParseEvidencePhase(phase, out var evidencePhase))
+        {
+            return BadRequest(new { message = "La fase de evidencia debe ser 'start' o 'completed'." });
+        }
+
+        var uploadStatusError = GetEvidenceUploadStatusError(appointment.Status, evidencePhase);
+        if (uploadStatusError is not null)
+        {
+            return BadRequest(new { message = uploadStatusError });
+        }
+
+        if (files.Count == 0)
+        {
+            return BadRequest(new { message = "Debes seleccionar al menos una imagen." });
+        }
+
+        if (files.Count > AppointmentEvidencePolicy.MaxFilesPerPhase)
+        {
+            return BadRequest(new { message = $"Solo puedes subir hasta {AppointmentEvidencePolicy.MaxFilesPerPhase} imágenes por intento." });
+        }
+
+        var existingCount = await dbContext.AppointmentEvidences
+            .CountAsync(x => x.AppointmentId == id && x.Phase == evidencePhase, cancellationToken);
+
+        if (existingCount + files.Count > AppointmentEvidencePolicy.MaxFilesPerPhase)
+        {
+            return BadRequest(new { message = $"Solo se permiten {AppointmentEvidencePolicy.MaxFilesPerPhase} evidencias por fase en este servicio." });
+        }
+
+        if (!evidenceStorage.IsConfigured)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "El almacenamiento de evidencias no está configurado todavía." });
+        }
+
+        foreach (var file in files)
+        {
+            if (file.Length <= 0)
+            {
+                return BadRequest(new { message = "Una de las imágenes está vacía." });
+            }
+
+            if (file.Length > AppointmentEvidencePolicy.MaxFileSizeBytes)
+            {
+                return BadRequest(new { message = "Cada imagen debe pesar 2 MB o menos." });
+            }
+
+            if (!string.Equals(file.ContentType, "image/webp", StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new { message = "Las evidencias deben subirse en formato WebP." });
+            }
+        }
+
+        foreach (var file in files)
+        {
+            var storagePath = BuildEvidenceStoragePath(appointment.Id, evidencePhase);
+
+            await using var content = file.OpenReadStream();
+            await evidenceStorage.UploadAsync(storagePath, content, file.ContentType, cancellationToken);
+
+            dbContext.AppointmentEvidences.Add(new AppointmentEvidence
+            {
+                Id = Guid.NewGuid(),
+                AppointmentId = appointment.Id,
+                Phase = evidencePhase,
+                StoragePath = storagePath,
+                OriginalFileName = Path.GetFileName(file.FileName),
+                ContentType = file.ContentType,
+                SizeBytes = file.Length,
+                UploadedByName = actor.ActorName,
+                UploadedByRole = actor.EffectiveRole.ToString(),
+                CreatedAt = DateTimeOffset.UtcNow,
+            });
+        }
+
+        appointment.UpdatedAt = DateTimeOffset.UtcNow;
+        appointment.UpdatedBy = actor.ActorName;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Ok(await BuildEvidenceSummaryAsync(appointment.Id, appointment.Status, cancellationToken));
+    }
+
     [HttpPost("appointments/{id:guid}/status")]
     public async Task<IActionResult> ChangeStatus(
         Guid id,
@@ -492,6 +854,12 @@ public class AppointmentsController(AirSolutionsDbContext dbContext) : Controlle
         if (!AppointmentPolicy.CanTransition(appointment.Status, request.Status, actor.EffectiveRole))
         {
             return BadRequest(new { message = "Transición de estado no permitida." });
+        }
+
+        var evidenceRequirementError = await GetEvidenceRequirementErrorAsync(appointment.Id, request.Status, cancellationToken);
+        if (evidenceRequirementError is not null)
+        {
+            return BadRequest(new { message = evidenceRequirementError });
         }
 
         var previous = appointment.Status;
