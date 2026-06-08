@@ -23,6 +23,57 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "citext");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AirSolutions.Domain.Entities.AppointmentEvidence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
+
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoragePath")
+                        .IsRequired()
+                        .HasMaxLength(1200)
+                        .HasColumnType("character varying(1200)");
+
+                    b.Property<string>("UploadedByName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("UploadedByRole")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId", "Phase");
+
+                    b.ToTable("appointment_evidences", (string)null);
+                });
+
             modelBuilder.Entity("AirSolutions.Domain.Entities.AppointmentNote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -296,6 +347,17 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("AirSolutions.Domain.Entities.AppointmentEvidence", b =>
+                {
+                    b.HasOne("AirSolutions.Domain.Entities.ServiceAppointment", "Appointment")
+                        .WithMany("Evidences")
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Appointment");
+                });
+
             modelBuilder.Entity("AirSolutions.Domain.Entities.AppointmentNote", b =>
                 {
                     b.HasOne("AirSolutions.Domain.Entities.ServiceAppointment", "Appointment")
@@ -349,6 +411,8 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("AirSolutions.Domain.Entities.ServiceAppointment", b =>
                 {
+                    b.Navigation("Evidences");
+
                     b.Navigation("NotesHistory");
 
                     b.Navigation("StatusEvents");
