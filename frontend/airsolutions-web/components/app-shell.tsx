@@ -24,12 +24,18 @@ export function AppShell({ title, subtitle, children }: AppShellProps) {
           <div className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 flex-1 items-center gap-4">
               <Image src="/brand/logo.png" alt="AirSolutions" width={220} height={64} className="h-14 w-auto shrink-0" priority />
-              {displayName ? (
-                <p className="min-w-0 text-sm font-medium text-slate-700">
-                  <span className="block truncate text-base font-semibold text-slate-900">{greeting}</span>
-                  <span className="block truncate">{displayName}</span>
-                </p>
-              ) : null}
+              <div className="min-w-0">
+                {displayName ? (
+                  <p className="min-w-0 text-sm font-medium text-slate-700">
+                    <span className="block truncate text-base font-semibold text-slate-900">{greeting}</span>
+                    <span className="block truncate">{displayName}</span>
+                  </p>
+                ) : null}
+                <div className="mt-1 min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900">{title}</p>
+                  {subtitle ? <p className="truncate text-xs text-slate-500">{subtitle}</p> : null}
+                </div>
+              </div>
               <h1 className="sr-only">{title}</h1>
             </div>
             <Link href="/notificaciones" className="btn btn-circle btn-ghost btn-md shrink-0" aria-label="Ver notificaciones">
