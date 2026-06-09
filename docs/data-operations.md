@@ -158,3 +158,15 @@ Important:
 - Prefer PITR when you need a safer restore and manual cutover path
 - Test restore into a non-production database before trusting a backup strategy
 - The API currently fails fast on startup if migrations cannot run or the database is unavailable
+
+## Evidence data notes
+
+The app now stores service-evidence metadata in PostgreSQL and the actual image binaries in Supabase Storage.
+
+- metadata table: `appointment_evidences`
+- file storage: private Supabase bucket `service-evidence`
+- appointment evidence paths follow:
+  - `evidences/{serviceId}/start/{file}.webp`
+  - `evidences/{serviceId}/completed/{file}.webp`
+
+When moving or restoring environments, remember that database backups alone do **not** include the Supabase image binaries. If you need full evidence continuity, keep the Supabase bucket contents aligned with the app database.

@@ -65,10 +65,33 @@ public sealed record AppointmentNoteResponse(
     string Content,
     DateTimeOffset CreatedAt);
 
+public sealed record AppointmentEvidenceSummaryResponse(
+    int StartCount,
+    int CompletedCount,
+    int MaxFilesPerPhase,
+    int MinimumRequiredFilesPerPhase,
+    bool CanUploadStart,
+    bool CanUploadCompleted);
+
+public sealed record AppointmentEvidenceResponse(
+    Guid Id,
+    string Phase,
+    string FileUrl,
+    string ContentType,
+    long SizeBytes,
+    string UploadedByName,
+    string UploadedByRole,
+    DateTimeOffset CreatedAt);
+
+public sealed record AppointmentEvidenceGalleryResponse(
+    IReadOnlyList<AppointmentEvidenceResponse> Start,
+    IReadOnlyList<AppointmentEvidenceResponse> Completed);
+
 public sealed record AppointmentDetailResponse(
     AppointmentResponse Appointment,
     IReadOnlyList<AppointmentStatusEventResponse> Events,
-    IReadOnlyList<AppointmentNoteResponse> Notes);
+    IReadOnlyList<AppointmentNoteResponse> Notes,
+    AppointmentEvidenceSummaryResponse EvidenceSummary);
 
 public sealed record TechnicianResponse(Guid Id, string Name, string Phone);
 

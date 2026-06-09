@@ -1,17 +1,88 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useRouter } from "next/navigation";
+import { AppointmentEvidenceGallerySheet } from "@/components/appointment-evidence-gallery-sheet";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
-import { addAppointmentNote, changeAppointmentStatus, deleteAppointment, getAppointmentDetail, ApiError } from "@/lib/api";
+import { addAppointmentNote, changeAppointmentStatus, deleteAppointment, deleteAppointmentEvidence, getAppointmentDetail, getAppointmentEvidences, uploadAppointmentEvidence, ApiError } from "@/lib/api";
 import { formatAppointmentStatus, formatServiceTypes, getAllowedNextStatuses } from "@/lib/appointment-utils";
 import { buildTelUrl, buildWhatsAppUrl } from "@/lib/contact-utils";
+import { compressEvidenceFiles } from "@/lib/image-utils";
 import { buildGoogleMapsUrl, parseMapLink } from "@/lib/location-utils";
-import type { AppointmentDetail } from "@/lib/types";
+import type { AppointmentDetail, AppointmentEvidenceGallery, AppointmentEvidenceSummary, AppointmentStatus, EvidencePhase } from "@/lib/types";
+
+function parseEventDate(value: string) {
+  return new Date(Number(value) || value);
+}
+
+function formatEventTime(value: string) {
+  return parseEventDate(value).toLocaleTimeString("es-DO", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function formatElapsedDuration(newerTimestamp: string, olderTimestamp: string) {
+  const elapsedMs = Math.max(0, parseEventDate(newerTimestamp).getTime() - parseEventDate(olderTimestamp).getTime());
+  const totalMinutes = Math.floor(elapsedMs / 60000);
+
+  if (totalMinutes < 1) {
+    return "menos de 1 min";
+  }
+
+  if (totalMinutes < 60) {
+    return `${totalMinutes} minuto${totalMinutes === 1 ? "" : "s"}`;
+  }
+
+  const totalHours = Math.floor(totalMinutes / 60);
+  const remainingMinutes = totalMinutes % 60;
+
+  if (totalHours < 24) {
+    if (remainingMinutes === 0) {
+      return `${totalHours} hora${totalHours === 1 ? "" : "s"}`;
+    }
+
+    return `${totalHours} h ${remainingMinutes} min`;
+  }
+
+  const totalDays = Math.floor(totalHours / 24);
+  const remainingHours = totalHours % 24;
+
+  if (remainingHours === 0) {
+    return `${totalDays} día${totalDays === 1 ? "" : "s"}`;
+  }
+
+  return `${totalDays} día${totalDays === 1 ? "" : "s"} ${remainingHours} h`;
+}
+
+function getEvidenceRequirementMessage(status: AppointmentStatus, summary: AppointmentEvidenceSummary) {
+  if (status === "Trabajando" && summary.startCount < summary.minimumRequiredFilesPerPhase) {
+    return "Necesitas al menos una foto de inicio para pasar a Trabajando.";
+  }
+
+  if (status === "Completado") {
+    const missingStart = summary.startCount < summary.minimumRequiredFilesPerPhase;
+    const missingCompleted = summary.completedCount < summary.minimumRequiredFilesPerPhase;
+
+    if (missingStart && missingCompleted) {
+      return "Necesitas una foto de inicio y una foto final antes de completar el servicio.";
+    }
+
+    if (missingStart) {
+      return "Necesitas al menos una foto de inicio antes de completar el servicio.";
+    }
+
+    if (missingCompleted) {
+      return "Necesitas al menos una foto final para completar el servicio.";
+    }
+  }
+
+  return null;
+}
 
 export default function AppointmentDetailPage() {
   const params = useParams<{ id: string }>();
@@ -21,6 +92,13 @@ export default function AppointmentDetailPage() {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [galleryLoading, setGalleryLoading] = useState(false);
+  const [deletingEvidenceId, setDeletingEvidenceId] = useState<string | null>(null);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
+  const [gallery, setGallery] = useState<AppointmentEvidenceGallery | null>(null);
+  const startEvidenceInputRef = useRef<HTMLInputElement>(null);
+  const completedEvidenceInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!authLoading && !me) {
@@ -100,10 +178,34 @@ export default function AppointmentDetailPage() {
       whatsappUrl: buildWhatsAppUrl(detail.appointment.customerPhone),
     };
   }, [detail]);
+  const statusEvents = useMemo(() => {
+    if (!detail) {
+      return [];
+    }
+
+    return [...detail.events].sort((left, right) => parseEventDate(right.changedAt).getTime() - parseEventDate(left.changedAt).getTime());
+  }, [detail]);
+  const recommendedStatus = nextStatuses[0] ?? null;
+  const evidenceSummary = detail?.evidenceSummary ?? null;
+  const totalEvidenceCount = evidenceSummary ? evidenceSummary.startCount + evidenceSummary.completedCount : 0;
+  const remainingStartSlots = evidenceSummary ? Math.max(0, evidenceSummary.maxFilesPerPhase - evidenceSummary.startCount) : 0;
+  const remainingCompletedSlots = evidenceSummary ? Math.max(0, evidenceSummary.maxFilesPerPhase - evidenceSummary.completedCount) : 0;
+  const recommendedStatusBlockMessage = recommendedStatus && evidenceSummary
+    ? getEvidenceRequirementMessage(recommendedStatus, evidenceSummary)
+    : null;
 
   async function refresh() {
     const data = await getAppointmentDetail(params.id);
     setDetail(data);
+  }
+
+  async function refreshGalleryIfOpen() {
+    if (!galleryOpen) {
+      return;
+    }
+
+    const data = await getAppointmentEvidences(params.id);
+    setGallery(data);
   }
 
   async function handleStatusChange(status: (typeof nextStatuses)[number]) {
@@ -166,6 +268,92 @@ export default function AppointmentDetailPage() {
     }
   }
 
+  async function handleOpenGallery() {
+    try {
+      setGalleryOpen(true);
+      setGalleryLoading(true);
+      setGalleryError(null);
+      const data = await getAppointmentEvidences(params.id);
+      setGallery(data);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setGalleryError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudieron cargar las imágenes adjuntas.");
+    } finally {
+      setGalleryLoading(false);
+    }
+  }
+
+  async function handleDeleteEvidence(evidenceId: string) {
+    if (!detail) {
+      return;
+    }
+
+    const confirmed = window.confirm("¿Borrar esta imagen? Se eliminará del servicio y del almacenamiento.");
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setDeletingEvidenceId(evidenceId);
+      setGalleryError(null);
+      setError(null);
+      await deleteAppointmentEvidence(params.id, evidenceId);
+      await refresh();
+      const refreshedGallery = await getAppointmentEvidences(params.id);
+      setGallery(refreshedGallery);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      const message = caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo borrar la evidencia.";
+      setGalleryError(message);
+      setError(message);
+    } finally {
+      setDeletingEvidenceId(null);
+    }
+  }
+
+  async function handleEvidenceSelection(phase: EvidencePhase, files: File[]) {
+    if (!detail || files.length === 0) {
+      return;
+    }
+
+    const remainingSlots = phase === "start" ? remainingStartSlots : remainingCompletedSlots;
+    if (remainingSlots <= 0) {
+      setError(`Ya alcanzaste el máximo de ${detail.evidenceSummary.maxFilesPerPhase} imágenes para esta fase.`);
+      return;
+    }
+
+    if (files.length > remainingSlots) {
+      setError(`Solo puedes subir ${remainingSlots} imagen${remainingSlots === 1 ? "" : "es"} más en esta fase.`);
+      return;
+    }
+
+    try {
+      setWorking(true);
+      setError(null);
+      const compressedFiles = await compressEvidenceFiles(files);
+      await uploadAppointmentEvidence(params.id, phase, compressedFiles);
+      await refresh();
+      await refreshGalleryIfOpen();
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudieron subir las evidencias.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
   if (authLoading || !me) {
     return <div className="app-surface min-h-screen"><div className="mx-auto max-w-md px-4 py-6"><div className="skeleton h-40 w-full rounded-[2rem]" /></div></div>;
   }
@@ -178,26 +366,48 @@ export default function AppointmentDetailPage() {
 
       {detail ? (
         <>
-          <section className="rounded-[1.75rem] border border-white/70 bg-white p-5 shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-900">{detail.appointment.customerName}</h2>
-            <p className="mt-1 text-sm text-slate-500">{detail.appointment.address}</p>
-            {mapUrl ? (
-              <a href={mapUrl} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm mt-4 w-full sm:w-fit sm:min-w-40">
-                🗺️ Abrir mapa
-              </a>
-            ) : null}
-            <div className="mt-4 grid gap-4 text-sm text-slate-700">
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <p className="text-center text-xs font-semibold uppercase tracking-[0.25em] text-slate-500">Contacto del cliente</p>
-                <div className="mt-3 flex flex-col gap-3 items-center text-center sm:flex-row sm:items-center sm:justify-between sm:text-left">
-                  <p className="text-base font-semibold text-slate-900">{detail.appointment.customerPhone}</p>
-                  <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+          <section className="as-card-strong p-5 text-slate-900">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="as-eyebrow text-primary">Detalle del servicio</p>
+                <h2 className="mt-2 text-xl font-semibold text-slate-900">{detail.appointment.customerName}</h2>
+                <p className="mt-1 text-sm text-slate-600">{detail.appointment.address}</p>
+              </div>
+              <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary shadow-sm">{formatAppointmentStatus(detail.appointment.status)}</span>
+            </div>
+
+            <div className="mt-4 grid gap-3 text-sm text-slate-700">
+              <div className="as-panel grid gap-3 px-4 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="as-eyebrow">Programado</p>
+                    {serviceSchedule ? <p className="mt-1 font-semibold text-slate-900">{serviceSchedule.date} · {serviceSchedule.time}</p> : null}
+                  </div>
+                  {mapUrl ? (
+                    <a href={mapUrl} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm min-h-11 w-full sm:w-auto sm:min-w-40">
+                      🗺️ Abrir mapa
+                    </a>
+                  ) : null}
+                </div>
+                <div className="grid gap-2 text-sm text-slate-700">
+                  <p><span className="font-semibold text-slate-900">Técnico:</span> {detail.appointment.technicianName}</p>
+                  <p><span className="font-semibold text-slate-900">Servicios:</span> {formatServiceTypes(detail.appointment.serviceTypes)}</p>
+                </div>
+              </div>
+
+              <div className="as-panel p-4">
+                <div className="flex flex-col gap-3">
+                  <div className="text-center sm:text-left">
+                    <p className="as-eyebrow">Contacto del cliente</p>
+                    <p className="mt-2 text-base font-semibold text-slate-900">{detail.appointment.customerPhone}</p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {contactActions.whatsappUrl ? (
                       <a
                         href={contactActions.whatsappUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="btn btn-sm border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50"
+                        className="btn btn-outline btn-sm min-h-11 w-full justify-center"
                         aria-label={`Abrir WhatsApp con ${detail.appointment.customerName}`}
                       >
                         <Image src="/actions/ws-icono.png" alt="" width={18} height={18} aria-hidden="true" className="h-[18px] w-[18px]" />
@@ -207,7 +417,7 @@ export default function AppointmentDetailPage() {
                     {contactActions.telUrl ? (
                       <a
                         href={contactActions.telUrl}
-                        className="btn btn-sm border border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50"
+                        className="btn btn-outline btn-sm min-h-11 w-full justify-center"
                         aria-label={`Llamar a ${detail.appointment.customerName}`}
                       >
                         <Image src="/actions/call-icono.png" alt="" width={18} height={18} aria-hidden="true" className="h-[18px] w-[18px]" />
@@ -217,49 +427,143 @@ export default function AppointmentDetailPage() {
                   </div>
                 </div>
               </div>
-              {serviceSchedule ? (
-                <p>
-                  <span className="font-medium text-slate-900">Programado:</span> {serviceSchedule.date} · {serviceSchedule.time}
-                </p>
-              ) : null}
-              <p>Técnico: {detail.appointment.technicianName}</p>
-              <p>Servicios: {formatServiceTypes(detail.appointment.serviceTypes)}</p>
-              <p>Estado actual: {formatAppointmentStatus(detail.appointment.status)}</p>
             </div>
           </section>
 
-          <section className="rounded-[1.75rem] border border-white/70 bg-white p-5 shadow-sm">
-            <h3 className="text-sm font-semibold uppercase tracking-[0.25em] text-slate-500">Cambiar estado</h3>
+          <section className="as-card p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="as-eyebrow">Evidencias</p>
+                <h3 className="mt-2 text-lg font-semibold text-slate-900">Fotos del servicio</h3>
+              </div>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{totalEvidenceCount} adjunta{totalEvidenceCount === 1 ? "" : "s"}</span>
+            </div>
+
+            <div className="mt-4 grid gap-3">
+              <div className="as-panel px-4 py-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="as-eyebrow">Inicio del trabajo</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">{detail.evidenceSummary.startCount} de {detail.evidenceSummary.maxFilesPerPhase} fotos subidas</p>
+                  </div>
+                  {detail.evidenceSummary.canUploadStart ? (
+                    <button type="button" className="btn btn-outline btn-sm min-h-11 w-full sm:w-auto" disabled={working || remainingStartSlots === 0} onClick={() => startEvidenceInputRef.current?.click()}>
+                      {working ? "Procesando…" : remainingStartSlots > 0 ? `Subir foto${remainingStartSlots > 1 ? "s" : ""} de inicio` : "Límite alcanzado"}
+                    </button>
+                  ) : null}
+                </div>
+                {!detail.evidenceSummary.canUploadStart ? <p className="mt-3 text-sm text-slate-500">Las fotos de inicio se habilitan cuando el servicio está En Camino y aún se permite una carga adicional mientras está Trabajando.</p> : null}
+              </div>
+
+              <div className="as-panel px-4 py-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="as-eyebrow">Finalización</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">{detail.evidenceSummary.completedCount} de {detail.evidenceSummary.maxFilesPerPhase} fotos subidas</p>
+                  </div>
+                  {detail.evidenceSummary.canUploadCompleted ? (
+                    <button type="button" className="btn btn-outline btn-sm min-h-11 w-full sm:w-auto" disabled={working || remainingCompletedSlots === 0} onClick={() => completedEvidenceInputRef.current?.click()}>
+                      {working ? "Procesando…" : remainingCompletedSlots > 0 ? `Subir foto${remainingCompletedSlots > 1 ? "s" : ""} final` : "Límite alcanzado"}
+                    </button>
+                  ) : null}
+                </div>
+                {!detail.evidenceSummary.canUploadCompleted ? <p className="mt-3 text-sm text-slate-500">Las fotos finales se habilitan cuando el servicio entra en Trabajando.</p> : null}
+              </div>
+
+              <button type="button" className="btn btn-outline btn-sm min-h-11 w-full" disabled={working || totalEvidenceCount === 0} onClick={() => void handleOpenGallery()}>
+                {totalEvidenceCount === 0 ? "Todavía no hay imágenes adjuntas" : `Ver imágenes adjuntas (${totalEvidenceCount})`}
+              </button>
+            </div>
+
+            <input
+              ref={startEvidenceInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              multiple
+              hidden
+              onChange={(event) => {
+                const files = event.currentTarget.files ? Array.from(event.currentTarget.files) : [];
+                event.currentTarget.value = "";
+                void handleEvidenceSelection("start", files);
+              }}
+            />
+            <input
+              ref={completedEvidenceInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              multiple
+              hidden
+              onChange={(event) => {
+                const files = event.currentTarget.files ? Array.from(event.currentTarget.files) : [];
+                event.currentTarget.value = "";
+                void handleEvidenceSelection("completed", files);
+              }}
+            />
+          </section>
+
+          <section className="as-card p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="as-eyebrow">Progreso del servicio</p>
+                <h3 className="mt-2 text-lg font-semibold text-slate-900">Cambiar estado</h3>
+              </div>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{formatAppointmentStatus(detail.appointment.status)}</span>
+            </div>
             <div className="mt-4 grid gap-2">
               {nextStatuses.length === 0 ? <p className="text-sm text-slate-500">No hay transiciones disponibles para este rol.</p> : null}
-                {nextStatuses.map((status) => (
-                  <button key={status} type="button" className="btn btn-primary btn-sm" disabled={working} onClick={() => void handleStatusChange(status)}>
-                  Mover a {formatAppointmentStatus(status)}
+              {nextStatuses.map((status) => {
+                const blockMessage = getEvidenceRequirementMessage(status, detail.evidenceSummary);
+
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    className={`btn btn-sm min-h-11 w-full ${recommendedStatus === status ? "btn-primary" : "btn-outline"}`}
+                    disabled={working || Boolean(blockMessage)}
+                    onClick={() => void handleStatusChange(status)}
+                  >
+                    {blockMessage
+                      ? "Sube las fotos requeridas para continuar"
+                      : recommendedStatus === status
+                        ? `Siguiente paso: ${formatAppointmentStatus(status)}`
+                        : `Mover a ${formatAppointmentStatus(status)}`}
                   </button>
-                ))}
-              {me.effectiveRole === "Admin" && detail.appointment.status !== "Cancelado" ? (
-                <button type="button" className="btn btn-outline btn-error btn-sm" disabled={working} onClick={() => void handleStatusChange("Cancelado") }>
-                  Cancelar servicio
-                </button>
-              ) : null}
-              {me.effectiveRole === "Admin" && detail.appointment.status !== "Completado" && detail.appointment.status !== "Cancelado" ? (
-                <button type="button" className="btn btn-error btn-sm" disabled={working} onClick={() => void handleDeleteAppointment()}>
-                  Eliminar servicio
-                </button>
-              ) : null}
+                );
+              })}
             </div>
+
+            {me.effectiveRole === "Admin" ? (
+              <div className="as-panel mt-4 px-4 py-4">
+                <p className="as-eyebrow text-rose-600">Acciones admin</p>
+                <div className="mt-3 grid gap-2">
+                  {detail.appointment.status !== "Cancelado" ? (
+                    <button type="button" className="btn btn-outline btn-error btn-sm min-h-11" disabled={working} onClick={() => void handleStatusChange("Cancelado") }>
+                      Cancelar servicio
+                    </button>
+                  ) : null}
+                  {detail.appointment.status !== "Completado" && detail.appointment.status !== "Cancelado" ? (
+                    <button type="button" className="btn btn-error btn-sm min-h-11" disabled={working} onClick={() => void handleDeleteAppointment()}>
+                      Eliminar servicio
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
           </section>
 
-          <section className="rounded-[1.75rem] border border-white/70 bg-white p-5 shadow-sm">
-            <h3 className="text-sm font-semibold uppercase tracking-[0.25em] text-slate-500">Notas</h3>
+          <section className="as-card p-5">
+            <p className="as-eyebrow">Seguimiento</p>
+            <h3 className="mt-2 text-lg font-semibold text-slate-900">Notas operativas</h3>
             <textarea className="textarea textarea-bordered mt-4 min-h-24 w-full" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Agrega una nota operativa" />
-            <button type="button" className="btn btn-outline btn-sm mt-3" disabled={working} onClick={() => void handleAddNote()}>
+            <button type="button" className="btn btn-outline btn-sm mt-3 min-h-11" disabled={working} onClick={() => void handleAddNote()}>
               Guardar nota
             </button>
 
             <div className="mt-4 space-y-3">
               {detail.notes.map((item) => (
-                <article key={item.id} className="rounded-2xl bg-slate-50 p-3 text-sm">
+                <article key={item.id} className="as-panel p-3 text-sm">
                   <p className="font-medium text-slate-800">{item.authorName} · {item.authorRole}</p>
                   <p className="mt-1 text-slate-600">{item.content}</p>
                 </article>
@@ -267,23 +571,59 @@ export default function AppointmentDetailPage() {
             </div>
           </section>
 
-          <section className="rounded-[1.75rem] border border-white/70 bg-white p-5 shadow-sm">
-            <h3 className="text-sm font-semibold uppercase tracking-[0.25em] text-slate-500">Historial</h3>
+          <section className="as-card p-5">
+            <p className="as-eyebrow">Trazabilidad</p>
+            <h3 className="mt-2 text-lg font-semibold text-slate-900">Historial del servicio</h3>
             <div className="mt-4 space-y-3">
-              {detail.events.map((event) => (
-                <article key={event.id} className="rounded-2xl bg-slate-50 p-3 text-sm">
-                  <p className="font-medium text-slate-800">{event.actorName} · {event.actorRole}</p>
-                  <p className="mt-1 text-slate-600">{event.fromStatus} → {event.toStatus}</p>
-                </article>
-              ))}
+              {statusEvents.length === 0 ? <p className="text-sm text-slate-500">Todavía no hay movimientos de estado registrados.</p> : null}
+              {statusEvents.map((event, index) => {
+                const olderEvent = statusEvents[index + 1] ?? null;
+                const elapsedLabel = olderEvent ? formatElapsedDuration(event.changedAt, olderEvent.changedAt) : null;
+
+                return (
+                  <article key={event.id} className="as-panel p-3 text-sm">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="font-medium text-slate-800">{event.actorName} · {event.actorRole}</p>
+                      <p className="text-xs font-semibold text-slate-500">
+                        {formatEventTime(event.changedAt)}
+                        {elapsedLabel ? <span> · {elapsedLabel}</span> : null}
+                      </p>
+                    </div>
+                    <p className="mt-1 text-slate-600">{formatAppointmentStatus(event.fromStatus)} → {formatAppointmentStatus(event.toStatus)}</p>
+                  </article>
+                );
+              })}
             </div>
           </section>
+
+          {me.effectiveRole === "Technician" && recommendedStatus ? (
+            <div className="sticky bottom-4 z-10 pt-1">
+              <div className="as-card-strong p-3">
+                <button type="button" className="btn btn-primary btn-sm min-h-12 w-full" disabled={working || Boolean(recommendedStatusBlockMessage)} onClick={() => void handleStatusChange(recommendedStatus)}>
+                  {working ? "Actualizando…" : recommendedStatusBlockMessage ? "Sube las fotos requeridas para continuar" : `Siguiente paso: ${formatAppointmentStatus(recommendedStatus)}`}
+                </button>
+              </div>
+            </div>
+          ) : null}
         </>
       ) : null}
 
-      <Link href="/" className="btn btn-ghost">
+      <Link href="/" className="btn btn-ghost min-h-11">
         Volver a la agenda
       </Link>
+
+      <AppointmentEvidenceGallerySheet
+        open={galleryOpen}
+        loading={galleryLoading}
+        deletingEvidenceId={deletingEvidenceId}
+        error={galleryError}
+        gallery={gallery}
+        onClose={() => {
+          setGalleryOpen(false);
+          setGalleryError(null);
+        }}
+        onDeleteEvidence={(evidence) => handleDeleteEvidence(evidence.id)}
+      />
     </AppShell>
   );
 }

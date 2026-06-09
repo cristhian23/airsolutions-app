@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { parseMapLink } from "@/lib/location-utils";
 import type { Customer, CustomerFormInput } from "@/lib/types";
 
@@ -48,29 +48,17 @@ export function CustomerFormSheet({
   const mapLinkError = form.mapLink.trim() && !parsedMapLink ? "Coloca un link válido de Google Maps." : null;
   const isSubmitDisabled = submitting || !form.name.trim() || !form.phone.trim() || Boolean(mapLinkError);
 
-  useEffect(() => {
-    if (!open) {
-      setSelectedCustomerId(null);
-      setForm(emptyForm);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!selectedCustomerId) {
-      return;
-    }
-
-    const currentCustomer = customers.find((customer) => customer.id === selectedCustomerId);
-    if (!currentCustomer) {
-      setSelectedCustomerId(null);
-      setForm(emptyForm);
-      return;
-    }
-
-    setForm(toFormInput(currentCustomer));
-  }, [customers, selectedCustomerId]);
-
   if (!open) return null;
+
+  function handleNewCustomer() {
+    setSelectedCustomerId(null);
+    setForm(emptyForm);
+  }
+
+  function handleSelectCustomer(customer: Customer) {
+    setSelectedCustomerId(customer.id);
+    setForm(toFormInput(customer));
+  }
 
   async function handleSubmit() {
     if (selectedCustomer) {
@@ -103,10 +91,7 @@ export function CustomerFormSheet({
               <button
                 type="button"
                 className="btn btn-ghost btn-xs"
-                onClick={() => {
-                  setSelectedCustomerId(null);
-                  setForm(emptyForm);
-                }}
+                onClick={handleNewCustomer}
               >
                 Nuevo cliente
               </button>
@@ -121,10 +106,7 @@ export function CustomerFormSheet({
                     key={customer.id}
                     type="button"
                     className={`w-full rounded-2xl border px-3 py-3 text-left transition ${isSelected ? "border-primary bg-primary/5" : "border-slate-200 bg-white hover:border-slate-300"}`}
-                    onClick={() => {
-                      setSelectedCustomerId(customer.id);
-                      setForm(toFormInput(customer));
-                    }}
+                    onClick={() => handleSelectCustomer(customer)}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>

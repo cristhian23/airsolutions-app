@@ -12,6 +12,7 @@ public class AirSolutionsDbContext(DbContextOptions<AirSolutionsDbContext> optio
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Technician> Technicians => Set<Technician>();
     public DbSet<ServiceAppointment> Appointments => Set<ServiceAppointment>();
+    public DbSet<AppointmentEvidence> AppointmentEvidences => Set<AppointmentEvidence>();
     public DbSet<ServiceStatusEvent> StatusEvents => Set<ServiceStatusEvent>();
     public DbSet<AppointmentNote> AppointmentNotes => Set<AppointmentNote>();
     public DbSet<NotificationRecord> Notifications => Set<NotificationRecord>();
@@ -75,6 +76,20 @@ public class AirSolutionsDbContext(DbContextOptions<AirSolutionsDbContext> optio
             builder.HasIndex(x => new { x.TechnicianId, x.ScheduledStartHour }).IsUnique();
             builder.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
             builder.HasOne(x => x.Technician).WithMany().HasForeignKey(x => x.TechnicianId);
+        });
+
+        modelBuilder.Entity<AppointmentEvidence>(builder =>
+        {
+            builder.ToTable("appointment_evidences");
+            builder.HasKey(x => x.Id);
+            builder.Property(x => x.Phase).HasConversion<string>();
+            builder.Property(x => x.StoragePath).HasMaxLength(1200);
+            builder.Property(x => x.OriginalFileName).HasMaxLength(260);
+            builder.Property(x => x.ContentType).HasMaxLength(120);
+            builder.Property(x => x.UploadedByName).HasMaxLength(120);
+            builder.Property(x => x.UploadedByRole).HasMaxLength(50);
+            builder.HasIndex(x => new { x.AppointmentId, x.Phase });
+            builder.HasOne(x => x.Appointment).WithMany(x => x.Evidences).HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ServiceStatusEvent>(builder =>

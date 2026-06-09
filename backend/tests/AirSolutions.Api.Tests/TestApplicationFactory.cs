@@ -1,4 +1,5 @@
 using AirSolutions.Infrastructure.Persistence;
+using AirSolutions.Infrastructure.Storage;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +29,9 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AirSolutionsDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AirSolutionsDbContext>>();
             services.RemoveAll<AirSolutionsDbContext>();
+            services.RemoveAll<IAppointmentEvidenceStorage>();
             services.AddDbContext<AirSolutionsDbContext>(options => options.UseInMemoryDatabase(_databaseName));
+            services.AddSingleton<IAppointmentEvidenceStorage, FakeAppointmentEvidenceStorage>();
 
             using var serviceProvider = services.BuildServiceProvider();
             using var scope = serviceProvider.CreateScope();

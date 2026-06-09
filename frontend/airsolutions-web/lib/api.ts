@@ -3,11 +3,14 @@ import { parseMapLink } from "@/lib/location-utils";
 import type {
   Appointment,
   AppointmentDetail,
+  AppointmentEvidenceGallery,
+  AppointmentEvidenceSummary,
   AppointmentFormInput,
   AppointmentStatus,
   AuthMe,
   Customer,
   CustomerFormInput,
+  EvidencePhase,
   NotificationItem,
   Technician,
 } from "@/lib/types";
@@ -21,17 +24,23 @@ export class ApiError extends Error {
   }
 }
 
-function headers(): HeadersInit {
+function defaultHeaders(body?: BodyInit | null): HeadersInit {
+  if (body instanceof FormData) {
+    return {};
+  }
+
   return {
     "Content-Type": "application/json",
   };
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const body = init?.body;
+
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
     headers: {
-      ...headers(),
+      ...defaultHeaders(body),
       ...(init?.headers ?? {}),
     },
     cache: "no-store",
@@ -181,6 +190,30 @@ export async function addAppointmentNote(id: string, content: string): Promise<v
   await request<void>(`/appointments/${id}/notes`, {
     method: "POST",
     body: JSON.stringify({ content }),
+  });
+}
+
+export async function uploadAppointmentEvidence(id: string, phase: EvidencePhase, files: File[]): Promise<AppointmentEvidenceSummary> {
+  const form = new FormData();
+  form.append("phase", phase);
+
+  files.forEach((file) => {
+    form.append("files", file, file.name);
+  });
+
+  return request<AppointmentEvidenceSummary>(`/appointments/${id}/evidences`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export async function getAppointmentEvidences(id: string): Promise<AppointmentEvidenceGallery> {
+  return request<AppointmentEvidenceGallery>(`/appointments/${id}/evidences`);
+}
+
+export async function deleteAppointmentEvidence(id: string, evidenceId: string): Promise<AppointmentEvidenceSummary> {
+  return request<AppointmentEvidenceSummary>(`/appointments/${id}/evidences/${evidenceId}`, {
+    method: "DELETE",
   });
 }
 

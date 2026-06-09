@@ -26,4 +26,5 @@ public class ServiceAppointment
     public string UpdatedBy { get; set; } = string.Empty;
     public List<ServiceStatusEvent> StatusEvents { get; set; } = [];
     public List<AppointmentNote> NotesHistory { get; set; } = [];
+    public List<AppointmentEvidence> Evidences { get; set; } = [];
 }

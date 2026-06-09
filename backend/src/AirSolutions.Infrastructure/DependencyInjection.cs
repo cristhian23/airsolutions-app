@@ -1,4 +1,5 @@
 using AirSolutions.Infrastructure.Persistence;
+using AirSolutions.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,13 @@ public static class DependencyInjection
         }
 
         services.AddDbContext<AirSolutionsDbContext>(options => options.UseNpgsql(connectionString));
+        services.Configure<SupabaseEvidenceStorageOptions>(options =>
+        {
+            options.Url = configuration["SUPABASE_URL"] ?? configuration["Supabase:Url"];
+            options.ServiceRoleKey = configuration["SUPABASE_SERVICE_ROLE_KEY"] ?? configuration["Supabase:ServiceRoleKey"];
+            options.BucketName = configuration["SUPABASE_BUCKET_SERVICE_EVIDENCE"] ?? configuration["Supabase:BucketName"];
+        });
+        services.AddHttpClient<IAppointmentEvidenceStorage, SupabaseAppointmentEvidenceStorage>();
 
         return services;
     }

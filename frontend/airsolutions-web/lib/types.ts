@@ -20,6 +20,8 @@ export type AppointmentStatus =
 
 export type AppointmentPriority = "Baja" | "Normal" | "Alta" | "Emergencia";
 
+export type EvidencePhase = "start" | "completed";
+
 export type ServiceType =
   | "Instalacion"
   | "Mantenimiento"
@@ -65,10 +67,36 @@ export interface AppointmentNote {
   createdAt: string;
 }
 
+export interface AppointmentEvidenceSummary {
+  startCount: number;
+  completedCount: number;
+  maxFilesPerPhase: number;
+  minimumRequiredFilesPerPhase: number;
+  canUploadStart: boolean;
+  canUploadCompleted: boolean;
+}
+
+export interface AppointmentEvidenceItem {
+  id: string;
+  phase: EvidencePhase;
+  fileUrl: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedByName: string;
+  uploadedByRole: string;
+  createdAt: string;
+}
+
+export interface AppointmentEvidenceGallery {
+  start: AppointmentEvidenceItem[];
+  completed: AppointmentEvidenceItem[];
+}
+
 export interface AppointmentDetail {
   appointment: Appointment;
   events: AppointmentStatusEvent[];
   notes: AppointmentNote[];
+  evidenceSummary: AppointmentEvidenceSummary;
 }
 
 export interface Technician {
