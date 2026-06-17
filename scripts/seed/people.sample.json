@@ -1,0 +1,22 @@
+{
+  "customers": [
+    {
+      "name": "Pamela Marte",
+      "phone": "809-555-1101"
+    },
+    {
+      "name": "Hotel Cielo Azul",
+      "phone": "809-555-1102"
+    }
+  ],
+  "technicians": [
+    {
+      "name": "Luis Mena",
+      "phone": "809-555-0101"
+    },
+    {
+      "name": "Rosa Feliz",
+      "phone": "809-555-0102"
+    }
+  ]
+}
