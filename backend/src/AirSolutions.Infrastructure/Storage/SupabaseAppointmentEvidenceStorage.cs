@@ -67,6 +67,12 @@ public sealed class SupabaseAppointmentEvidenceStorage(
             throw new InvalidOperationException("Supabase did not return a signed evidence URL.");
         }
 
+        if (signedUrl.StartsWith("//", StringComparison.Ordinal))
+        {
+            var baseUri = new Uri(_options.Url!, UriKind.Absolute);
+            return new Uri($"{baseUri.Scheme}:{signedUrl}", UriKind.Absolute).ToString();
+        }
+
         if (Uri.TryCreate(signedUrl, UriKind.Absolute, out var absoluteUri))
         {
             return absoluteUri.ToString();
