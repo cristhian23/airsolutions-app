@@ -72,7 +72,7 @@ public sealed class SupabaseAppointmentEvidenceStorage(
             return absoluteUri.ToString();
         }
 
-        return BuildStorageUri(signedUrl.TrimStart('/')).ToString();
+        return BuildSignedObjectUri(signedUrl).ToString();
     }
 
     private string EncodeBucket() => Uri.EscapeDataString(_options.BucketName!);
@@ -85,6 +85,18 @@ public sealed class SupabaseAppointmentEvidenceStorage(
     private Uri BuildStorageUri(string relativePath)
     {
         return new Uri($"{_options.Url!.TrimEnd('/')}/storage/v1/{relativePath}", UriKind.Absolute);
+    }
+
+    private Uri BuildSignedObjectUri(string signedUrl)
+    {
+        var trimmed = signedUrl.Trim();
+
+        if (trimmed.StartsWith("/storage/v1/", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Uri($"{_options.Url!.TrimEnd('/')}{trimmed}", UriKind.Absolute);
+        }
+
+        return BuildStorageUri(trimmed.TrimStart('/'));
     }
 
     private void EnsureConfigured()
