@@ -73,9 +73,10 @@ public sealed class SupabaseAppointmentEvidenceStorage(
             return new Uri($"{baseUri.Scheme}:{signedUrl}", UriKind.Absolute).ToString();
         }
 
-        if (Uri.TryCreate(signedUrl, UriKind.Absolute, out var absoluteUri))
+        if (signedUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || signedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
         {
-            return absoluteUri.ToString();
+            return new Uri(signedUrl, UriKind.Absolute).ToString();
         }
 
         return BuildSignedObjectUri(signedUrl).ToString();
