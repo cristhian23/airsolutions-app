@@ -15,3 +15,4 @@ obj/
 !.env.example
 !**/.env.example
 backups/
+.playwright-mcp/

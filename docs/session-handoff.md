@@ -162,7 +162,17 @@ WORK COMPLETED
   - upload completed evidence
   - unlock `Completado`
   - open the gallery popup with rendered signed-image previews
-  - delete gallery evidence and refresh counts/UI
+   - delete gallery evidence and refresh counts/UI
+- Added `AirSolutions.DbTools` wrapper scripts under `scripts/dbtools.ps1` for convenient data operations (wipe, seed-people, upsert-users).
+- Fixed Supabase signed URL parsing to handle all response variants that Supabase Storage returns:
+  - case-insensitive field name (`signedUrl` vs `signedURL`)
+  - host-relative paths (`/object/sign/...`)
+  - scheme-relative URLs (`//host.supabase.co/...`)
+  - path-only responses (`object/sign/...`)
+  - absolute paths without host (`/storage/v1/...`)
+  - prevented `file://` URI parsing for signed URLs
+- Added unit tests covering every Supabase signed URL variant for `SupabaseAppointmentEvidenceStorage.CreateSignedReadUrlAsync`.
+- Added `.playwright-mcp/` to `.gitignore` (runtime browser-automation logs).
 
 CURRENT STATE
 -------------
@@ -263,6 +273,8 @@ KEY FILES
 - `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260525222653_AddAppointmentMapLink.cs` - migration adding `MapLink` to `service_appointments`
 - `frontend/airsolutions-web/public/brand/` - runtime-served company branding assets
 - `frontend/airsolutions-web/public/actions/` - runtime-served action icons for WhatsApp/call
+- `scripts/dbtools.ps1` - convenience wrapper scripts for `AirSolutions.DbTools` CLI commands
+- `backend/tests/AirSolutions.Api.Tests/SupabaseAppointmentEvidenceStorageTests.cs` - unit tests for Supabase signed URL normalization variants
 
 IMPORTANT DECISIONS
 -------------------
@@ -320,6 +332,7 @@ CONTEXT FOR CONTINUATION
 TO RESUME TOMORROW
 ------------------
 - Tell the assistant: "Lee docs/session-handoff.md y sigamos desde producción."
+- The Supabase signed URL parsing was hardened on 2026-06-17 with fixes for case-insensitive fields, scheme-relative URLs, and path-only responses plus comprehensive unit tests.
 - Then continue with one of:
   1. restarting/redeploying the Railway backend service so the active container definitely picks up the current evidence configuration
   2. verifying Vercel `API_UPSTREAM_ORIGIN` points to the correct public Railway backend origin (without `/api`)
