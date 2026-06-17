@@ -311,15 +311,20 @@ CONTEXT FOR CONTINUATION
 - The latest local backend changes also add case-insensitive username enforcement plus an offline DbTools maintenance path; the tracked approach intentionally excludes temporary wrapper scripts.
 - The latest local changes also add a customer-management path and scheduled-service deletion path; production will need the customer `MapLink` migration before that part is fully usable there.
 - The latest local changes also add service evidence photos through Supabase Storage; local end-to-end testing requires the backend process to receive `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET_SERVICE_EVIDENCE` explicitly.
+- Local evidence upload/view was re-verified after wiring the real Supabase values into the local ignored `infra/.env` file and updating `scripts/dev.ps1` so the backend receives optional `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET_SERVICE_EVIDENCE` automatically when present.
+- GitHub `origin/main` now includes the evidence feature merge (`73d86e2`, merge of `redesign/new-ui`), so the current production evidence issue is very unlikely to be “missing code in the repo.”
+- The most likely remaining production causes are now: Railway backend deploy/runtime mismatch, Vercel `API_UPSTREAM_ORIGIN` pointing at the wrong Railway backend, or a production runtime/migration problem after deploy.
+- The user confirmed the Railway backend service already has these variables set: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET_SERVICE_EVIDENCE=service-evidence`.
+- `API_UPSTREAM_ORIGIN` in Vercel should be the public Railway backend origin without `/api` at the end.
 
 TO RESUME TOMORROW
 ------------------
 - Tell the assistant: "Lee docs/session-handoff.md y sigamos desde producción."
 - Then continue with one of:
-  1. rotating Railway DB credentials safely
-  2. smoke-testing production login/session behavior
-  3. validating Add-to-Home-Screen / PWA install behavior on mobile
-   4. implementing technician push notifications for new service assignments
-   5. adding a service worker if full offline/PWA behavior becomes a requirement
-   6. running final production/mobile UX validation on the refreshed branded UI
-   7. confirming the new appointment `MapLink` migration is applied in Railway/production
+  1. restarting/redeploying the Railway backend service so the active container definitely picks up the current evidence configuration
+  2. verifying Vercel `API_UPSTREAM_ORIGIN` points to the correct public Railway backend origin (without `/api`)
+  3. testing `https://<frontend-domain>/api/appointments/<real-id>/evidences` while logged in and interpreting the result:
+     - `503` => the active backend still is not seeing the Supabase evidence configuration
+     - `500` => the config exists but something is wrong in production runtime/Supabase usage
+     - `200` with `fileUrl` values => the API is fine and the problem is further downstream
+  4. if evidence still fails after the above, confirming the production backend revision and applied migrations match `origin/main`

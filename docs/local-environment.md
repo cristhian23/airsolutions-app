@@ -30,7 +30,7 @@ If you want to test the service-evidence photo flow against Supabase Storage fro
 - `SUPABASE_SERVICE_ROLE_KEY=<server-only secret>`
 - `SUPABASE_BUCKET_SERVICE_EVIDENCE=service-evidence`
 
-These values are **not** auto-loaded from `infra/.env` and should not be committed. They are only needed when you want real evidence uploads, signed-image viewing, or evidence deletion to hit Supabase from local development.
+These values should not be committed. They are only needed when you want real evidence uploads, signed-image viewing, or evidence deletion to hit Supabase from local development.
 
 ## Frontend
 
@@ -55,10 +55,11 @@ Recommended local dev flow:
 3. The script will:
    - start PostgreSQL with `infra/.env`
    - build `ConnectionStrings__AirSolutionsDb` for the backend process
+   - forward `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET_SERVICE_EVIDENCE` to the backend when they exist in `infra/.env` or the current shell environment
    - enable development seeding
    - start the frontend dev server
 
-If you want the new evidence flow to work end-to-end in local development, launch the backend with the Supabase variables in the same shell session before `dotnet run`, or extend your local launch workflow to provide them.
+If you want the new evidence flow to work end-to-end in local development, add the Supabase variables to your local `infra/.env` or set them in the shell before `dotnet run`.
 
 If you only want the backend, you can run this from `backend/src/AirSolutions.Api` after PostgreSQL is up:
 
