@@ -173,6 +173,35 @@ WORK COMPLETED
   - prevented `file://` URI parsing for signed URLs
 - Added unit tests covering every Supabase signed URL variant for `SupabaseAppointmentEvidenceStorage.CreateSignedReadUrlAsync`.
 - Added `.playwright-mcp/` to `.gitignore` (runtime browser-automation logs).
+- Added mobile-first service completion capture:
+  - completing a service now goes through a large bottom-sheet flow instead of a direct status tap
+  - completion requires receiver relationship + receiver name + either a signature or a no-signature reason
+  - if the no-signature reason is `Otro`, extra detail is required
+  - the saved completion summary is shown back in the service detail UI after completion
+- Added technician location capture support:
+  - the frontend now silently refreshes technician location on app entry only if the browser had already granted geolocation permission
+  - moving a service to `En Camino` now requires current technician location and will prompt for geolocation at that moment if needed
+  - backend now stores technician last-known latitude/longitude/timestamp and records status-event coordinates when provided
+- Added backend persistence/contracts for the new operational closeout flow:
+  - appointment completion stores receiver relationship, receiver name, optional signature image, optional no-signature reason/detail, and capture timestamp
+  - new authenticated `POST /api/technicians/me/location` endpoint updates the current technician's last known location
+  - `POST /api/appointments/{id}/status` now accepts optional technician location and completion payloads
+- Added automated backend coverage for:
+  - rejecting `En Camino` without technician location
+  - accepting `En Camino` with location and persisting latest technician coordinates
+  - rejecting `Completado` without required receiver data
+  - accepting `Completado` with receiver data and a valid no-signature reason
+  - updating technician last-known location from app-entry endpoint
+- Added a follow-up hardening pass on top of the signature/location release:
+  - scheduling create/edit forms are now restricted to `Pendiente` and `Confirmado`
+  - operational statuses must go through the dedicated service action flow instead of the admin form write path
+  - completion payloads now validate enum values plus length limits for receiver name, no-signature detail, and signature payload size
+  - only real technician accounts can publish live location; admin `view as technician` sessions are blocked from location endpoints and silent location refresh
+  - added regression coverage for admin form bypass, `Otro` without detail, admin view-as location rejection, receiver-name length, `Otro` detail length, and oversized signature payloads
+- Refined the admin customer sheet saved-customer lookup UX:
+  - the `Clientes guardados` section now has a local name search input
+  - the saved-customer list stays empty until the user starts typing, avoiding an oversized initial list when many customers exist
+  - selecting a filtered customer still populates the lower form for update exactly as before
 
 CURRENT STATE
 -------------
@@ -193,6 +222,10 @@ CURRENT STATE
 - Customers now support a reusable optional Google Maps link that can seed new appointment map links automatically.
 - Admins now have a lightweight in-app customer management sheet plus the ability to delete non-finalized scheduled services.
 - Appointments now also support evidence photo upload, signed-image viewing, and gallery deletion backed by Supabase Storage.
+- Service completion now also supports a mobile closeout sheet with receiver capture and optional customer signature.
+- Technician last-known location is now tracked server-side, and `En Camino` now requires current location from the technician flow.
+- The hardening pass also prevents admin impersonation sessions from overwriting technician last-known location.
+- The admin customer sheet now uses search-first saved-customer lookup instead of listing all customers immediately on open.
 - Local development remains convenient:
   - PostgreSQL can be run with Docker Compose using `infra/.env`
   - backend can run with `dotnet run` from `backend/src/AirSolutions.Api`
@@ -219,7 +252,16 @@ PENDING TASKS
 - Apply the new `AddCustomerMapLink` migration in Railway/production before relying on customer-level map links there.
 - Decide whether the next production data load should use the new DbTools JSON flow for customers/technicians and the companion login upsert command.
 - Manually smoke-test the new admin customer sheet and the delete-service path in a browser session to confirm the intended UX around map-link autofill and destructive confirmation.
+- Optionally extend the admin customer sheet search to also match phone numbers if customer volume keeps growing.
 - Add concurrency hardening around evidence deletion if multi-device or simultaneous delete attempts become a real production concern.
+- Apply the new completion/location migration in Railway/production before relying on receiver capture or technician last-known location there.
+- Manually smoke-test on a real phone the new completion sheet flow for:
+  - receiver relationship/name validation
+  - finger signature capture and clearing
+  - no-signature reasons, especially `Otro`
+  - `En Camino` permission prompt behavior when location is denied/allowed
+- Decide later whether admins also need a dedicated UI for viewing technician last-known location outside the current backend persistence path.
+- Keep offline mode out of this release and scope it separately in a later version.
 
 KEY FILES
 ---------
@@ -255,8 +297,10 @@ KEY FILES
 - `frontend/airsolutions-web/app/apple-icon.png` - default iOS/Apple app icon route
 - `frontend/airsolutions-web/public/pwa/` - PWA icon assets used by the manifest and iOS metadata
 - `frontend/airsolutions-web/components/app-shell.tsx` - shared header with company logo, greeting, logged-in user name, and notifications entry
+- `frontend/airsolutions-web/components/appointment-completion-sheet.tsx` - large mobile completion sheet with receiver capture, signature canvas, and no-signature validation
 - `frontend/airsolutions-web/components/home-screen.tsx` - home list filter, next-job card, and technician/admin dashboard adjustments
 - `frontend/airsolutions-web/components/customer-form-sheet.tsx` - admin customer management UI for create/update and saved map links
+- `frontend/airsolutions-web/components/customer-form-sheet.tsx` - admin customer management UI with search-first saved-customer lookup before edit/create
 - `frontend/airsolutions-web/components/appointment-form-sheet.tsx` - appointment create/edit UI including direct Google Maps link input, preview, and customer-based autofill
 - `frontend/airsolutions-web/app/servicios/[id]/page.tsx` - service detail contact actions, schedule display, map button, status actions, and admin-only delete action
 - `frontend/airsolutions-web/app/notificaciones/page.tsx` - deep-linkable notifications and back-navigation
@@ -265,12 +309,16 @@ KEY FILES
 - `frontend/airsolutions-web/lib/appointment-utils.ts` - allowed status transitions and UI display mapping for statuses
 - `frontend/airsolutions-web/lib/location-utils.ts` - coordinate parsing plus Google Maps URL/link validation helpers
 - `frontend/airsolutions-web/lib/contact-utils.ts` - safe phone normalization and WhatsApp/tel URL generation
+- `frontend/airsolutions-web/lib/technician-location.ts` - browser geolocation helpers for silent app-entry refresh and explicit capture when moving to `En Camino`
 - `frontend/airsolutions-web/lib/api.ts` - appointment payload normalization for `mapLink`
 - `backend/src/AirSolutions.Api/Controllers/AppointmentsController.cs` - appointment create/update validation and persistence for `MapLink`
 - `backend/src/AirSolutions.Application/Contracts/AppointmentDtos.cs` - appointment DTOs now include `MapLink`
 - `backend/src/AirSolutions.Domain/Entities/ServiceAppointment.cs` - domain entity now includes `MapLink`
 - `backend/src/AirSolutions.Infrastructure/Persistence/AirSolutionsDbContext.cs` - EF model config for `MapLink`
 - `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260525222653_AddAppointmentMapLink.cs` - migration adding `MapLink` to `service_appointments`
+- `backend/src/AirSolutions.Domain/Entities/Technician.cs` - technician entity now stores last-known location snapshot fields
+- `backend/src/AirSolutions.Domain/Entities/ServiceStatusEvent.cs` - status event entity now stores optional coordinates for location-bearing transitions
+- `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260619175244_AddCompletionCaptureAndTechnicianLocation.cs` - migration adding completion capture fields and technician/location persistence
 - `frontend/airsolutions-web/public/brand/` - runtime-served company branding assets
 - `frontend/airsolutions-web/public/actions/` - runtime-served action icons for WhatsApp/call
 - `scripts/dbtools.ps1` - convenience wrapper scripts for `AirSolutions.DbTools` CLI commands
@@ -297,9 +345,16 @@ IMPORTANT DECISIONS
 - Keep technician progression linear from `Pendiente` → `Confirmado` → `En Camino` → `Trabajando` → `Completado`.
 - Keep direct map links optional; when present, prefer them over generated coordinate URLs in the UI.
 - Keep customer `MapLink` as a reusable default for new appointments, but continue storing the final chosen `mapLink` on the appointment itself.
+- Keep the customer management sheet search-first: do not render the full saved-customer list until the user types a search term.
 - Keep appointment deletion restricted to admins and only for non-finalized scheduled services; do not allow deleting completed/cancelled records.
 - Keep evidence images stored in a private Supabase bucket and accessed only through backend-generated signed URLs.
 - Keep evidence deletion available from the gallery popup, but block deleting the last required evidence if that would invalidate the current appointment status.
+- Keep service completion evidence operational rather than legalistic: require receiver capture, keep signature optional, and require a no-signature reason when no signature is provided.
+- If the no-signature reason is `Otro`, require extra detail before allowing completion.
+- Keep technician location mandatory for `En Camino`, but do not block app entry or general app use when location permission is not granted.
+- Keep silent app-entry location refresh non-invasive: only run it when permission was already granted, and never prompt just because the app opened.
+- Keep technician location trustworthy by accepting live location updates only from real technician accounts, not admin impersonation sessions.
+- The current admin `view as technician` mode is intentionally being kept for now as a temporary supervision/reference tool, even though it may be removed later.
 - If push notifications are added later, do not cache authenticated API flows in the service worker.
 
 EXPLICIT CONSTRAINTS
@@ -328,6 +383,7 @@ CONTEXT FOR CONTINUATION
 - The most likely remaining production causes are now: Railway backend deploy/runtime mismatch, Vercel `API_UPSTREAM_ORIGIN` pointing at the wrong Railway backend, or a production runtime/migration problem after deploy.
 - The user confirmed the Railway backend service already has these variables set: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET_SERVICE_EVIDENCE=service-evidence`.
 - `API_UPSTREAM_ORIGIN` in Vercel should be the public Railway backend origin without `/api` at the end.
+- The new completion/location feature adds another production migration requirement; production must pick up the new revision and migration before the closeout sheet or `En Camino` location enforcement will work correctly there.
 
 TO RESUME TOMORROW
 ------------------
