@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useRouter } from "next/navigation";
+import { AppointmentCompletionSheet } from "@/components/appointment-completion-sheet";
 import { AppointmentEvidenceGallerySheet } from "@/components/appointment-evidence-gallery-sheet";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
@@ -13,7 +14,8 @@ import { formatAppointmentStatus, formatServiceTypes, getAllowedNextStatuses } f
 import { buildTelUrl, buildWhatsAppUrl } from "@/lib/contact-utils";
 import { compressEvidenceFiles } from "@/lib/image-utils";
 import { buildGoogleMapsUrl, parseMapLink } from "@/lib/location-utils";
-import type { AppointmentDetail, AppointmentEvidenceGallery, AppointmentEvidenceSummary, AppointmentStatus, EvidencePhase } from "@/lib/types";
+import { getCurrentTechnicianLocation } from "@/lib/technician-location";
+import type { AppointmentCompletionDraft, AppointmentDetail, AppointmentEvidenceGallery, AppointmentEvidenceSummary, AppointmentStatus, CompletionWithoutSignatureReason, EvidencePhase } from "@/lib/types";
 
 function parseEventDate(value: string) {
   return new Date(Number(value) || value);
@@ -84,6 +86,21 @@ function getEvidenceRequirementMessage(status: AppointmentStatus, summary: Appoi
   return null;
 }
 
+function formatNoSignatureReason(reason: CompletionWithoutSignatureReason) {
+  switch (reason) {
+    case "ClienteNoPresente":
+      return "Cliente no estaba presente";
+    case "RecibioOtraPersona":
+      return "Recibió otra persona";
+    case "ClienteNoQuisoFirmar":
+      return "Cliente no quiso firmar";
+    case "CierreCoordinadoPorTelefono":
+      return "Cierre coordinado por teléfono";
+    case "Otro":
+      return "Otro";
+  }
+}
+
 export default function AppointmentDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -92,6 +109,7 @@ export default function AppointmentDetailPage() {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [completionSheetOpen, setCompletionSheetOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryLoading, setGalleryLoading] = useState(false);
   const [deletingEvidenceId, setDeletingEvidenceId] = useState<string | null>(null);
@@ -208,12 +226,22 @@ export default function AppointmentDetailPage() {
     setGallery(data);
   }
 
-  async function handleStatusChange(status: (typeof nextStatuses)[number]) {
+  async function applyStatusChange(status: (typeof nextStatuses)[number], completion?: AppointmentCompletionDraft) {
     try {
       setWorking(true);
-      await changeAppointmentStatus(params.id, status);
+      const technicianLocation = status === "EnCamino" && me?.actualRole === "Technician"
+        ? await getCurrentTechnicianLocation()
+        : null;
+
+      await changeAppointmentStatus(params.id, status, {
+        technicianLocation,
+        completion: completion ?? null,
+      });
       await refresh();
       setError(null);
+      if (status === "Completado") {
+        setCompletionSheetOpen(false);
+      }
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
         router.replace("/login");
@@ -223,6 +251,20 @@ export default function AppointmentDetailPage() {
     } finally {
       setWorking(false);
     }
+  }
+
+  async function handleStatusChange(status: (typeof nextStatuses)[number]) {
+    if (status === "Completado") {
+      setError(null);
+      setCompletionSheetOpen(true);
+      return;
+    }
+
+    await applyStatusChange(status);
+  }
+
+  async function handleCompletionSubmit(completion: AppointmentCompletionDraft) {
+    await applyStatusChange("Completado", completion);
   }
 
   async function handleAddNote() {
@@ -360,6 +402,11 @@ export default function AppointmentDetailPage() {
 
   return (
     <AppShell title="Detalle del servicio" subtitle="">
+      <Link href="/" className="btn btn-ghost mb-2 min-h-11 w-fit gap-2 rounded-full border border-slate-200 bg-white/80 px-3 text-slate-700 shadow-sm backdrop-blur hover:border-slate-300 hover:bg-white">
+        <Image src="/actions/atras.png" alt="Volver" width={18} height={18} className="h-[18px] w-[18px] object-contain" />
+        <span>Volver a la agenda</span>
+      </Link>
+
       {error ? <div className="alert alert-error text-sm">{error}</div> : null}
 
       {!detail ? <div className="skeleton h-40 w-full rounded-[1.75rem]" /> : null}
@@ -479,7 +526,6 @@ export default function AppointmentDetailPage() {
               ref={startEvidenceInputRef}
               type="file"
               accept="image/*"
-              capture="environment"
               multiple
               hidden
               onChange={(event) => {
@@ -492,7 +538,6 @@ export default function AppointmentDetailPage() {
               ref={completedEvidenceInputRef}
               type="file"
               accept="image/*"
-              capture="environment"
               multiple
               hidden
               onChange={(event) => {
@@ -552,6 +597,41 @@ export default function AppointmentDetailPage() {
               </div>
             ) : null}
           </section>
+
+          {detail.completion ? (
+            <section className="as-card p-5">
+              <p className="as-eyebrow">Cierre del servicio</p>
+              <h3 className="mt-2 text-lg font-semibold text-slate-900">Recepción confirmada</h3>
+              <div className="mt-4 grid gap-3">
+                <div className="as-panel px-4 py-4 text-sm">
+                  <p className="font-semibold text-slate-900">{detail.completion.receiverName}</p>
+                  <p className="mt-1 text-slate-600">
+                    {detail.completion.receiverRelationship} · {new Date(Number(detail.completion.capturedAt) || detail.completion.capturedAt).toLocaleString("es-DO", {
+                      day: "numeric",
+                      month: "short",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </p>
+                </div>
+
+                {detail.completion.signatureDataUrl ? (
+                  <div className="as-panel px-4 py-4">
+                    <p className="text-sm font-semibold text-slate-900">Firma del cliente</p>
+                    <div className="mt-3 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white">
+                      <img src={detail.completion.signatureDataUrl} alt="Firma del cliente" className="h-44 w-full object-contain p-3" />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-[1.5rem] border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-900">
+                    <p className="font-semibold">Sin firma</p>
+                    {detail.completion.withoutSignatureReason ? <p className="mt-1">{formatNoSignatureReason(detail.completion.withoutSignatureReason)}</p> : null}
+                    {detail.completion.withoutSignatureDetail ? <p className="mt-1 text-amber-800">{detail.completion.withoutSignatureDetail}</p> : null}
+                  </div>
+                )}
+              </div>
+            </section>
+          ) : null}
 
           <section className="as-card p-5">
             <p className="as-eyebrow">Seguimiento</p>
@@ -623,6 +703,22 @@ export default function AppointmentDetailPage() {
           setGalleryError(null);
         }}
         onDeleteEvidence={(evidence) => handleDeleteEvidence(evidence.id)}
+      />
+
+      <AppointmentCompletionSheet
+        open={completionSheetOpen && Boolean(detail)}
+        customerName={detail?.appointment.customerName ?? "este cliente"}
+        submitting={working}
+        error={error}
+        initialValue={detail?.completion ?? null}
+        onClose={() => {
+          if (working) {
+            return;
+          }
+
+          setCompletionSheetOpen(false);
+        }}
+        onSubmit={handleCompletionSubmit}
       />
     </AppShell>
   );
