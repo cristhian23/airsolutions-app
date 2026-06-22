@@ -2,6 +2,7 @@ import { apiBaseUrl } from "@/lib/config";
 import { parseMapLink } from "@/lib/location-utils";
 import type {
   Appointment,
+  AppointmentCompletionDraft,
   AppointmentDetail,
   AppointmentEvidenceGallery,
   AppointmentEvidenceSummary,
@@ -12,6 +13,7 @@ import type {
   CustomerFormInput,
   EvidencePhase,
   NotificationItem,
+  TechnicianLocation,
   Technician,
 } from "@/lib/types";
 
@@ -179,10 +181,28 @@ export async function deleteAppointment(id: string): Promise<void> {
   });
 }
 
-export async function changeAppointmentStatus(id: string, status: AppointmentStatus): Promise<void> {
+export async function updateMyTechnicianLocation(location: TechnicianLocation): Promise<void> {
+  await request<void>("/technicians/me/location", {
+    method: "POST",
+    body: JSON.stringify(location),
+  });
+}
+
+export async function changeAppointmentStatus(
+  id: string,
+  status: AppointmentStatus,
+  options?: {
+    technicianLocation?: TechnicianLocation | null;
+    completion?: AppointmentCompletionDraft | null;
+  },
+): Promise<void> {
   await request<void>(`/appointments/${id}/status`, {
     method: "POST",
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({
+      status,
+      technicianLocation: options?.technicianLocation ?? null,
+      completion: options?.completion ?? null,
+    }),
   });
 }
 

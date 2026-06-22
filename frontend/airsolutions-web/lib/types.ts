@@ -22,6 +22,27 @@ export type AppointmentPriority = "Baja" | "Normal" | "Alta" | "Emergencia";
 
 export type EvidencePhase = "start" | "completed";
 
+export type CompletionReceiverRelationship = "Cliente" | "Familiar" | "Recepcion" | "Seguridad" | "Otro";
+
+export type CompletionWithoutSignatureReason = "ClienteNoPresente" | "RecibioOtraPersona" | "ClienteNoQuisoFirmar" | "CierreCoordinadoPorTelefono" | "Otro";
+
+export interface TechnicianLocation {
+  latitude: number;
+  longitude: number;
+}
+
+export interface AppointmentCompletionDraft {
+  receiverRelationship: CompletionReceiverRelationship;
+  receiverName: string;
+  signatureDataUrl: string | null;
+  withoutSignatureReason: CompletionWithoutSignatureReason | null;
+  withoutSignatureDetail: string;
+}
+
+export interface AppointmentCompletion extends AppointmentCompletionDraft {
+  capturedAt: string;
+}
+
 export type ServiceType =
   | "Instalacion"
   | "Mantenimiento"
@@ -97,12 +118,16 @@ export interface AppointmentDetail {
   events: AppointmentStatusEvent[];
   notes: AppointmentNote[];
   evidenceSummary: AppointmentEvidenceSummary;
+  completion: AppointmentCompletion | null;
 }
 
 export interface Technician {
   id: string;
   name: string;
   phone: string;
+  lastKnownLatitude: number | null;
+  lastKnownLongitude: number | null;
+  lastKnownLocationCapturedAt: string | null;
 }
 
 export interface Customer {
