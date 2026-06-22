@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ApiError, getMe, login as loginRequest, logout as logoutRequest, startViewAsTechnician, stopViewAsTechnician } from "@/lib/api";
+import { ApiError, getMe, login as loginRequest, logout as logoutRequest, startViewAsTechnician, stopViewAsTechnician, updateMyTechnicianLocation } from "@/lib/api";
+import { getTechnicianLocationIfAlreadyGranted } from "@/lib/technician-location";
 import type { AuthMe } from "@/lib/types";
 
 interface AuthContextValue {
@@ -24,6 +25,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const authMe = await getMe();
       setMe(authMe);
+
+      if (authMe.actualRole === "Technician") {
+        void getTechnicianLocationIfAlreadyGranted()
+          .then(async (location) => {
+            if (!location) {
+              return;
+            }
+
+            await updateMyTechnicianLocation(location);
+          })
+          .catch(() => undefined);
+      }
+
       return authMe;
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {

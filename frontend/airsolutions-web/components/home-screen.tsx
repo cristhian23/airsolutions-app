@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
 import { AppointmentFormSheet } from "@/components/appointment-form-sheet";
 import { CustomerFormSheet } from "@/components/customer-form-sheet";
+import { TechnicianLocationsSheet } from "@/components/technician-locations-sheet";
 import { ServiceCard } from "@/components/service-card";
 import { createAppointment, createCustomer, getAppointments, getCustomers, getTechnicians, updateAppointment, updateCustomer, ApiError } from "@/lib/api";
 import { formatAppointmentStatus, statuses } from "@/lib/appointment-utils";
@@ -116,6 +117,7 @@ export function HomeScreen() {
   const [switchingView, setSwitchingView] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [customerFormOpen, setCustomerFormOpen] = useState(false);
+  const [technicianLocationsOpen, setTechnicianLocationsOpen] = useState(false);
   const [customerSubmitting, setCustomerSubmitting] = useState(false);
   const [customerError, setCustomerError] = useState<string | null>(null);
 
@@ -345,6 +347,9 @@ export function HomeScreen() {
                   <p className="as-eyebrow">Herramientas admin</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  <button type="button" className="btn btn-primary btn-sm flex-1 min-w-36" onClick={() => { setEditing(null); setFormOpen(true); setFormError(null); }}>
+                    Nuevo servicio
+                  </button>
                   <button
                     type="button"
                     className="btn btn-outline btn-sm flex-1 min-w-36"
@@ -355,8 +360,12 @@ export function HomeScreen() {
                   >
                     Clientes
                   </button>
-                  <button type="button" className="btn btn-primary btn-sm flex-1 min-w-36" onClick={() => { setEditing(null); setFormOpen(true); setFormError(null); }}>
-                    Nuevo servicio
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm flex-1 min-w-36"
+                    onClick={() => setTechnicianLocationsOpen(true)}
+                  >
+                    Ubicaciones de técnicos
                   </button>
                 </div>
               </div>
@@ -520,6 +529,14 @@ export function HomeScreen() {
           }}
           onCreate={handleCreateCustomer}
           onUpdate={handleUpdateCustomer}
+        />
+      ) : null}
+
+      {canManageAppointments ? (
+        <TechnicianLocationsSheet
+          open={technicianLocationsOpen}
+          technicians={technicians}
+          onClose={() => setTechnicianLocationsOpen(false)}
         />
       ) : null}
     </AppShell>
