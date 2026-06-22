@@ -24,7 +24,13 @@ public class TechniciansController(AirSolutionsDbContext dbContext) : Controller
 
         var technicians = await dbContext.Technicians
             .OrderBy(x => x.Name)
-            .Select(x => new TechnicianResponse(x.Id, x.Name, x.Phone))
+            .Select(x => new TechnicianResponse(
+                x.Id,
+                x.Name,
+                x.Phone,
+                x.LastKnownLatitude,
+                x.LastKnownLongitude,
+                x.LastKnownLocationCapturedAt))
             .ToListAsync(cancellationToken);
 
         return Ok(technicians);

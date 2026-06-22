@@ -22,6 +22,9 @@ public class AppointmentsController(
     IAppointmentEvidenceStorage evidenceStorage) : ControllerBase
 {
     private const int SignedEvidenceUrlLifetimeSeconds = 300;
+    private const int MaxCompletionReceiverNameLength = 150;
+    private const int MaxCompletionWithoutSignatureDetailLength = 250;
+    private const int MaxCompletionSignatureDataUrlLength = 200_000;
 
     private static string CleanText(string? value) => value?.Trim() ?? string.Empty;
 
@@ -59,7 +62,12 @@ public class AppointmentsController(
 
     private static bool CanCreateAppointmentInStatus(AppointmentStatus status)
     {
-        return status is not AppointmentStatus.Trabajando and not AppointmentStatus.Completado;
+        return status is AppointmentStatus.Pendiente or AppointmentStatus.Confirmado;
+    }
+
+    private static bool CanManageAppointmentFromForm(AppointmentStatus status)
+    {
+        return status is AppointmentStatus.Pendiente or AppointmentStatus.Confirmado;
     }
 
     private static bool TryParseEvidencePhase(string? value, out AppointmentEvidencePhase phase)
@@ -188,6 +196,140 @@ public class AppointmentsController(
         return null;
     }
 
+    private static bool IsValidSignatureDataUrl(string value)
+    {
+        const string prefix = "data:image/png;base64,";
+
+        if (!value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        try
+        {
+            _ = Convert.FromBase64String(value[prefix.Length..]);
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    private static void ApplyTechnicianLocation(Technician technician, TechnicianLocationRequest location)
+    {
+        technician.LastKnownLatitude = location.Latitude;
+        technician.LastKnownLongitude = location.Longitude;
+        technician.LastKnownLocationCapturedAt = DateTimeOffset.UtcNow;
+    }
+
+    private static AppointmentCompletionResponse? BuildCompletionResponse(ServiceAppointment appointment)
+    {
+        if (!appointment.CompletionReceiverRelationship.HasValue
+            || string.IsNullOrWhiteSpace(appointment.CompletionReceiverName)
+            || !appointment.CompletionCapturedAt.HasValue)
+        {
+            return null;
+        }
+
+        return new AppointmentCompletionResponse(
+            appointment.CompletionReceiverRelationship.Value,
+            appointment.CompletionReceiverName,
+            appointment.CompletionSignatureDataUrl,
+            appointment.CompletionWithoutSignatureReason,
+            appointment.CompletionWithoutSignatureDetail,
+            appointment.CompletionCapturedAt.Value);
+    }
+
+    private static string? ValidateCompletionRequest(AppointmentCompletionRequest? completion)
+    {
+        if (completion is null)
+        {
+            return "Debes registrar quién recibió el servicio antes de completarlo.";
+        }
+
+        if (!Enum.IsDefined(completion.ReceiverRelationship))
+        {
+            return "Selecciona quién recibió el servicio.";
+        }
+
+        if (string.IsNullOrWhiteSpace(completion.ReceiverName))
+        {
+            return "Indica el nombre de quien recibió el servicio.";
+        }
+
+        if (completion.ReceiverName.Trim().Length > MaxCompletionReceiverNameLength)
+        {
+            return $"El nombre de quien recibió el servicio no puede pasar de {MaxCompletionReceiverNameLength} caracteres.";
+        }
+
+        var hasSignature = !string.IsNullOrWhiteSpace(completion.SignatureDataUrl);
+        if (hasSignature && !IsValidSignatureDataUrl(completion.SignatureDataUrl!))
+        {
+            return "La firma capturada no tiene un formato válido.";
+        }
+
+        if (hasSignature && completion.SignatureDataUrl!.Length > MaxCompletionSignatureDataUrlLength)
+        {
+            return "La firma capturada es demasiado grande. Limpia la firma y vuelve a intentarlo.";
+        }
+
+        if (hasSignature)
+        {
+            return null;
+        }
+
+        if (!completion.WithoutSignatureReason.HasValue)
+        {
+            return "Selecciona un motivo si el cliente no firma.";
+        }
+
+        if (!Enum.IsDefined(completion.WithoutSignatureReason.Value))
+        {
+            return "Selecciona un motivo válido si el cliente no firma.";
+        }
+
+        if (completion.WithoutSignatureReason == CompletionWithoutSignatureReason.Otro
+            && string.IsNullOrWhiteSpace(completion.WithoutSignatureDetail))
+        {
+            return "Describe el motivo cuando eliges “Otro”.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(completion.WithoutSignatureDetail)
+            && completion.WithoutSignatureDetail.Trim().Length > MaxCompletionWithoutSignatureDetailLength)
+        {
+            return $"El detalle del motivo no puede pasar de {MaxCompletionWithoutSignatureDetailLength} caracteres.";
+        }
+
+        return null;
+    }
+
+    private static void ApplyCompletionRequest(ServiceAppointment appointment, AppointmentCompletionRequest completion)
+    {
+        var hasSignature = !string.IsNullOrWhiteSpace(completion.SignatureDataUrl);
+
+        appointment.CompletionReceiverRelationship = completion.ReceiverRelationship;
+        appointment.CompletionReceiverName = CleanText(completion.ReceiverName);
+        appointment.CompletionSignatureDataUrl = hasSignature ? completion.SignatureDataUrl!.Trim() : null;
+        appointment.CompletionWithoutSignatureReason = hasSignature ? null : completion.WithoutSignatureReason;
+        appointment.CompletionWithoutSignatureDetail = hasSignature
+            ? null
+            : (completion.WithoutSignatureReason == CompletionWithoutSignatureReason.Otro ? CleanText(completion.WithoutSignatureDetail) : null);
+        appointment.CompletionCapturedAt = DateTimeOffset.UtcNow;
+    }
+
+    private static string? ValidateTechnicianLocation(TechnicianLocationRequest? technicianLocation)
+    {
+        if (technicianLocation is null)
+        {
+            return "Debes compartir tu ubicación para marcar el servicio En Camino.";
+        }
+
+        return HasValidCoordinates(technicianLocation.Latitude, technicianLocation.Longitude)
+            ? null
+            : "La ubicación enviada no es válida.";
+    }
+
     [HttpGet("appointments")]
     public async Task<ActionResult<IReadOnlyList<AppointmentResponse>>> GetAppointments(
         [FromQuery] DateTimeOffset? from,
@@ -279,7 +421,35 @@ public class AppointmentsController(
 
         var evidenceSummary = await BuildEvidenceSummaryAsync(appointment.Id, appointment.Status, cancellationToken);
 
-        return Ok(new AppointmentDetailResponse(appointment.ToResponse(), events, notes, evidenceSummary));
+        return Ok(new AppointmentDetailResponse(appointment.ToResponse(), events, notes, evidenceSummary, BuildCompletionResponse(appointment)));
+    }
+
+    [HttpPost("technicians/me/location")]
+    public async Task<IActionResult> UpdateMyLocation(
+        [FromBody] TechnicianLocationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
+
+        if (actor.ActualRole != UserRole.Technician || !actor.TechnicianId.HasValue)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!HasValidCoordinates(request.Latitude, request.Longitude))
+        {
+            return BadRequest(new { message = "La ubicación enviada no es válida." });
+        }
+
+        var technician = await dbContext.Technicians.FirstOrDefaultAsync(x => x.Id == actor.TechnicianId.Value, cancellationToken);
+        if (technician is null)
+        {
+            return NotFound();
+        }
+
+        ApplyTechnicianLocation(technician, request);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return NoContent();
     }
 
     [HttpGet("appointments/{id:guid}/events")]
@@ -481,7 +651,7 @@ public class AppointmentsController(
 
         if (!CanCreateAppointmentInStatus(request.Status))
         {
-            return BadRequest(new { message = "No puedes crear un servicio directamente en Trabajando o Completado sin evidencias." });
+            return BadRequest(new { message = "Los servicios creados desde el formulario solo pueden iniciar en Pendiente o Confirmado." });
         }
 
         var customer = await dbContext.Customers.FirstOrDefaultAsync(x => x.Id == request.CustomerId, cancellationToken);
@@ -549,7 +719,8 @@ public class AppointmentsController(
             created.ToResponse(),
             [],
             [],
-            await BuildEvidenceSummaryAsync(created.Id, created.Status, cancellationToken));
+            await BuildEvidenceSummaryAsync(created.Id, created.Status, cancellationToken),
+            BuildCompletionResponse(created));
 
         return CreatedAtAction(nameof(GetAppointment), new { id = created.Id }, detail);
     }
@@ -580,6 +751,11 @@ public class AppointmentsController(
         if (!GoogleMapsLinkValidator.IsValid(request.MapLink))
         {
             return BadRequest(new { message = "El link del mapa debe ser una URL válida." });
+        }
+
+        if (!CanManageAppointmentFromForm(request.Status))
+        {
+            return BadRequest(new { message = "Los cambios operativos de estado deben hacerse desde las acciones del servicio, no desde el formulario de edición." });
         }
 
         var appointment = await dbContext.Appointments
@@ -862,10 +1038,52 @@ public class AppointmentsController(
             return BadRequest(new { message = evidenceRequirementError });
         }
 
+        if (request.TechnicianLocation is not null)
+        {
+            if (actor.ActualRole != UserRole.Technician)
+            {
+                return BadRequest(new { message = "Solo un técnico autenticado puede reportar ubicación en tiempo real." });
+            }
+
+            var providedLocationError = ValidateTechnicianLocation(request.TechnicianLocation);
+            if (providedLocationError is not null)
+            {
+                return BadRequest(new { message = providedLocationError });
+            }
+        }
+
+        if (request.Status == AppointmentStatus.EnCamino && actor.ActualRole == UserRole.Technician)
+        {
+            var locationError = ValidateTechnicianLocation(request.TechnicianLocation);
+            if (locationError is not null)
+            {
+                return BadRequest(new { message = locationError });
+            }
+        }
+
+        if (request.Status == AppointmentStatus.Completado)
+        {
+            var completionError = ValidateCompletionRequest(request.Completion);
+            if (completionError is not null)
+            {
+                return BadRequest(new { message = completionError });
+            }
+        }
+
         var previous = appointment.Status;
         appointment.Status = request.Status;
         appointment.UpdatedAt = DateTimeOffset.UtcNow;
         appointment.UpdatedBy = actor.ActorName;
+
+        if (request.TechnicianLocation is not null)
+        {
+            ApplyTechnicianLocation(appointment.Technician, request.TechnicianLocation);
+        }
+
+        if (request.Status == AppointmentStatus.Completado && request.Completion is not null)
+        {
+            ApplyCompletionRequest(appointment, request.Completion);
+        }
 
         dbContext.StatusEvents.Add(new ServiceStatusEvent
         {
@@ -875,6 +1093,8 @@ public class AppointmentsController(
             ToStatus = request.Status,
             ActorName = actor.ActorName,
             ActorRole = actor.EffectiveRole,
+            Latitude = request.TechnicianLocation?.Latitude,
+            Longitude = request.TechnicianLocation?.Longitude,
             ChangedAt = DateTimeOffset.UtcNow,
         });
 
