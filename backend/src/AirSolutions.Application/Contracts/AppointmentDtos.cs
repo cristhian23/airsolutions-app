@@ -24,7 +24,19 @@ public sealed record UpdateAppointmentRequest(
     string? MapLink,
     AppointmentStatus Status);
 
-public sealed record ChangeAppointmentStatusRequest(AppointmentStatus Status);
+public sealed record TechnicianLocationRequest(decimal Latitude, decimal Longitude);
+
+public sealed record AppointmentCompletionRequest(
+    CompletionReceiverRelationship ReceiverRelationship,
+    string ReceiverName,
+    string? SignatureDataUrl,
+    CompletionWithoutSignatureReason? WithoutSignatureReason,
+    string? WithoutSignatureDetail);
+
+public sealed record ChangeAppointmentStatusRequest(
+    AppointmentStatus Status,
+    TechnicianLocationRequest? TechnicianLocation = null,
+    AppointmentCompletionRequest? Completion = null);
 
 public sealed record AddAppointmentNoteRequest(string Content);
 
@@ -87,13 +99,28 @@ public sealed record AppointmentEvidenceGalleryResponse(
     IReadOnlyList<AppointmentEvidenceResponse> Start,
     IReadOnlyList<AppointmentEvidenceResponse> Completed);
 
+public sealed record AppointmentCompletionResponse(
+    CompletionReceiverRelationship ReceiverRelationship,
+    string ReceiverName,
+    string? SignatureDataUrl,
+    CompletionWithoutSignatureReason? WithoutSignatureReason,
+    string? WithoutSignatureDetail,
+    DateTimeOffset CapturedAt);
+
 public sealed record AppointmentDetailResponse(
     AppointmentResponse Appointment,
     IReadOnlyList<AppointmentStatusEventResponse> Events,
     IReadOnlyList<AppointmentNoteResponse> Notes,
-    AppointmentEvidenceSummaryResponse EvidenceSummary);
+    AppointmentEvidenceSummaryResponse EvidenceSummary,
+    AppointmentCompletionResponse? Completion);
 
-public sealed record TechnicianResponse(Guid Id, string Name, string Phone);
+public sealed record TechnicianResponse(
+    Guid Id,
+    string Name,
+    string Phone,
+    decimal? LastKnownLatitude,
+    decimal? LastKnownLongitude,
+    DateTimeOffset? LastKnownLocationCapturedAt);
 
 public sealed record CustomerResponse(Guid Id, string Name, string Phone, string? MapLink);
 
