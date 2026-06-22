@@ -20,6 +20,12 @@ public class ServiceAppointment
     public string? MapLink { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
+    public CompletionReceiverRelationship? CompletionReceiverRelationship { get; set; }
+    public string? CompletionReceiverName { get; set; }
+    public string? CompletionSignatureDataUrl { get; set; }
+    public CompletionWithoutSignatureReason? CompletionWithoutSignatureReason { get; set; }
+    public string? CompletionWithoutSignatureDetail { get; set; }
+    public DateTimeOffset? CompletionCapturedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public string CreatedBy { get; set; } = string.Empty;
