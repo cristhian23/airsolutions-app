@@ -1,7 +1,10 @@
 using AirSolutions.Application.Contracts;
 using AirSolutions.Domain.Enums;
+using AirSolutions.Infrastructure.Persistence;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -38,7 +41,7 @@ public class AppointmentEvidenceEndpointTests : IClassFixture<TestApplicationFac
         var client = _factory.CreateClient(ClientOptions);
         await LoginAsAdminAsync(client);
         var appointmentId = await CreateAppointmentForLuisAsync(client);
-        await ViewAsLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
         await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
         await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino);
 
@@ -55,7 +58,7 @@ public class AppointmentEvidenceEndpointTests : IClassFixture<TestApplicationFac
         var client = _factory.CreateClient(ClientOptions);
         await LoginAsAdminAsync(client);
         var appointmentId = await CreateAppointmentForLuisAsync(client);
-        await ViewAsLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
         await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
         await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino);
 
@@ -80,12 +83,55 @@ public class AppointmentEvidenceEndpointTests : IClassFixture<TestApplicationFac
     }
 
     [Fact]
+    public async Task Technician_cannot_move_service_to_en_camino_without_location()
+    {
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        var appointmentId = await CreateAppointmentForLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
+
+        var response = await client.PostAsJsonAsync($"/api/appointments/{appointmentId}/status", new ChangeAppointmentStatusRequest(AppointmentStatus.EnCamino));
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, body);
+        body.Should().Contain("ubicación");
+    }
+
+    [Fact]
+    public async Task Technician_can_move_service_to_en_camino_with_location_and_updates_last_known_position()
+    {
+        const decimal latitude = 18.486058m;
+        const decimal longitude = -69.931212m;
+
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        var appointmentId = await CreateAppointmentForLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/appointments/{appointmentId}/status",
+            new ChangeAppointmentStatusRequest(AppointmentStatus.EnCamino, new TechnicianLocationRequest(latitude, longitude)));
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent, body);
+
+        using var scope = _factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AirSolutionsDbContext>();
+        var technician = await dbContext.Technicians.FirstAsync(x => x.Id == LuisMenaId);
+        technician.LastKnownLatitude.Should().Be(latitude);
+        technician.LastKnownLongitude.Should().Be(longitude);
+        technician.LastKnownLocationCapturedAt.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Technician_needs_completed_evidence_before_completing_and_gallery_loads_signed_urls()
     {
         var client = _factory.CreateClient(ClientOptions);
         await LoginAsAdminAsync(client);
         var appointmentId = await CreateAppointmentForLuisAsync(client);
-        await ViewAsLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
         await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
         await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino);
 
@@ -112,9 +158,255 @@ public class AppointmentEvidenceEndpointTests : IClassFixture<TestApplicationFac
         gallery.Start[0].FileUrl.Should().StartWith("https://example.test/storage/");
         gallery.Completed[0].FileUrl.Should().StartWith("https://example.test/storage/");
 
-        var completeResponse = await client.PostAsJsonAsync($"/api/appointments/{appointmentId}/status", new ChangeAppointmentStatusRequest(AppointmentStatus.Completado));
+        var completeResponse = await client.PostAsJsonAsync(
+            $"/api/appointments/{appointmentId}/status",
+            new ChangeAppointmentStatusRequest(
+                AppointmentStatus.Completado,
+                null,
+                new AppointmentCompletionRequest(
+                    CompletionReceiverRelationship.Cliente,
+                    "Pamela Marte",
+                    null,
+                    CompletionWithoutSignatureReason.ClienteNoQuisoFirmar,
+                    null)));
         var completeBody = await completeResponse.Content.ReadAsStringAsync();
         completeResponse.StatusCode.Should().Be(HttpStatusCode.NoContent, completeBody);
+    }
+
+    [Fact]
+    public async Task Technician_cannot_complete_service_without_receiver_data()
+    {
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        var appointmentId = await CreateAppointmentForLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino, new TechnicianLocationRequest(18.5m, -69.9m));
+
+        var startUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("start", "inicio-1.webp"));
+        startUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await startUploadResponse.Content.ReadAsStringAsync());
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Trabajando);
+
+        var completedUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("completed", "final-1.webp"));
+        completedUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await completedUploadResponse.Content.ReadAsStringAsync());
+
+        var response = await client.PostAsJsonAsync($"/api/appointments/{appointmentId}/status", new ChangeAppointmentStatusRequest(AppointmentStatus.Completado));
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, body);
+        body.Should().Contain("recibió el servicio");
+    }
+
+    [Fact]
+    public async Task Technician_can_complete_service_with_receiver_data_and_reason_without_signature()
+    {
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        var appointmentId = await CreateAppointmentForLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino, new TechnicianLocationRequest(18.5m, -69.9m));
+
+        var startUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("start", "inicio-1.webp"));
+        startUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await startUploadResponse.Content.ReadAsStringAsync());
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Trabajando);
+
+        var completedUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("completed", "final-1.webp"));
+        completedUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await completedUploadResponse.Content.ReadAsStringAsync());
+
+        var completion = new AppointmentCompletionRequest(
+            CompletionReceiverRelationship.Cliente,
+            "Pamela Marte",
+            null,
+            CompletionWithoutSignatureReason.ClienteNoQuisoFirmar,
+            null);
+
+        var completeResponse = await client.PostAsJsonAsync(
+            $"/api/appointments/{appointmentId}/status",
+            new ChangeAppointmentStatusRequest(AppointmentStatus.Completado, null, completion));
+        var completeBody = await completeResponse.Content.ReadAsStringAsync();
+        completeResponse.StatusCode.Should().Be(HttpStatusCode.NoContent, completeBody);
+
+        var detailResponse = await client.GetAsync($"/api/appointments/{appointmentId}");
+        var detailBody = await detailResponse.Content.ReadAsStringAsync();
+        detailResponse.StatusCode.Should().Be(HttpStatusCode.OK, detailBody);
+        var detail = JsonSerializer.Deserialize<AppointmentDetailResponse>(detailBody, JsonOptions);
+        detail.Should().NotBeNull();
+        detail!.Completion.Should().NotBeNull();
+        detail.Completion!.ReceiverName.Should().Be("Pamela Marte");
+        detail.Completion.WithoutSignatureReason.Should().Be(CompletionWithoutSignatureReason.ClienteNoQuisoFirmar);
+    }
+
+    [Fact]
+    public async Task Technician_cannot_complete_service_with_other_reason_without_detail()
+    {
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        var appointmentId = await CreateAppointmentForLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino, new TechnicianLocationRequest(18.5m, -69.9m));
+
+        var startUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("start", "inicio-1.webp"));
+        startUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await startUploadResponse.Content.ReadAsStringAsync());
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Trabajando);
+
+        var completedUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("completed", "final-1.webp"));
+        completedUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await completedUploadResponse.Content.ReadAsStringAsync());
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/appointments/{appointmentId}/status",
+            new ChangeAppointmentStatusRequest(
+                AppointmentStatus.Completado,
+                null,
+                new AppointmentCompletionRequest(
+                    CompletionReceiverRelationship.Otro,
+                    "Encargado",
+                    null,
+                    CompletionWithoutSignatureReason.Otro,
+                    null)));
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, body);
+        body.Should().Contain("Describe el motivo");
+    }
+
+    [Fact]
+    public async Task Technician_cannot_complete_service_with_receiver_name_too_long()
+    {
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        var appointmentId = await CreateAppointmentForLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino, new TechnicianLocationRequest(18.5m, -69.9m));
+
+        var startUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("start", "inicio-1.webp"));
+        startUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await startUploadResponse.Content.ReadAsStringAsync());
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Trabajando);
+
+        var completedUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("completed", "final-1.webp"));
+        completedUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await completedUploadResponse.Content.ReadAsStringAsync());
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/appointments/{appointmentId}/status",
+            new ChangeAppointmentStatusRequest(
+                AppointmentStatus.Completado,
+                null,
+                new AppointmentCompletionRequest(
+                    CompletionReceiverRelationship.Cliente,
+                    new string('N', 151),
+                    null,
+                    CompletionWithoutSignatureReason.ClienteNoQuisoFirmar,
+                    null)));
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, body);
+        body.Should().Contain("no puede pasar de 150 caracteres");
+    }
+
+    [Fact]
+    public async Task Technician_cannot_complete_service_with_other_reason_detail_too_long()
+    {
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        var appointmentId = await CreateAppointmentForLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino, new TechnicianLocationRequest(18.5m, -69.9m));
+
+        var startUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("start", "inicio-1.webp"));
+        startUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await startUploadResponse.Content.ReadAsStringAsync());
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Trabajando);
+
+        var completedUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("completed", "final-1.webp"));
+        completedUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await completedUploadResponse.Content.ReadAsStringAsync());
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/appointments/{appointmentId}/status",
+            new ChangeAppointmentStatusRequest(
+                AppointmentStatus.Completado,
+                null,
+                new AppointmentCompletionRequest(
+                    CompletionReceiverRelationship.Otro,
+                    "Encargado",
+                    null,
+                    CompletionWithoutSignatureReason.Otro,
+                    new string('D', 251))));
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, body);
+        body.Should().Contain("no puede pasar de 250 caracteres");
+    }
+
+    [Fact]
+    public async Task Technician_cannot_complete_service_with_signature_payload_too_large()
+    {
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        var appointmentId = await CreateAppointmentForLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino, new TechnicianLocationRequest(18.5m, -69.9m));
+
+        var startUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("start", "inicio-1.webp"));
+        startUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await startUploadResponse.Content.ReadAsStringAsync());
+        await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Trabajando);
+
+        var completedUploadResponse = await client.PostAsync($"/api/appointments/{appointmentId}/evidences", BuildEvidenceForm("completed", "final-1.webp"));
+        completedUploadResponse.StatusCode.Should().Be(HttpStatusCode.OK, await completedUploadResponse.Content.ReadAsStringAsync());
+
+        var largeSignature = "data:image/png;base64," + string.Concat(Enumerable.Repeat("AAAA", 50_001));
+        var response = await client.PostAsJsonAsync(
+            $"/api/appointments/{appointmentId}/status",
+            new ChangeAppointmentStatusRequest(
+                AppointmentStatus.Completado,
+                null,
+                new AppointmentCompletionRequest(
+                    CompletionReceiverRelationship.Cliente,
+                    "Pamela Marte",
+                    largeSignature,
+                    null,
+                    null)));
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, body);
+        body.Should().Contain("demasiado grande");
+    }
+
+    [Fact]
+    public async Task Technician_can_update_last_known_location_from_app_entry_endpoint()
+    {
+        const decimal latitude = 18.471200m;
+        const decimal longitude = -69.892300m;
+
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        await LoginAsTechnicianAsync(client);
+
+        var response = await client.PostAsJsonAsync("/api/technicians/me/location", new TechnicianLocationRequest(latitude, longitude));
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent, body);
+
+        using var scope = _factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AirSolutionsDbContext>();
+        var technician = await dbContext.Technicians.FirstAsync(x => x.Id == LuisMenaId);
+        technician.LastKnownLatitude.Should().Be(latitude);
+        technician.LastKnownLongitude.Should().Be(longitude);
+        technician.LastKnownLocationCapturedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Admin_viewing_as_technician_cannot_update_last_known_location_endpoint()
+    {
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        await ViewAsLuisAsync(client);
+
+        var response = await client.PostAsJsonAsync("/api/technicians/me/location", new TechnicianLocationRequest(18.471200m, -69.892300m));
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden, body);
     }
 
     [Fact]
@@ -136,7 +428,30 @@ public class AppointmentEvidenceEndpointTests : IClassFixture<TestApplicationFac
         var body = await response.Content.ReadAsStringAsync();
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest, body);
-        body.Should().Contain("Trabajando");
+        body.Should().Contain("Pendiente o Confirmado");
+    }
+
+    [Fact]
+    public async Task Admin_cannot_update_appointment_to_completed_from_edit_form()
+    {
+        var client = _factory.CreateClient(ClientOptions);
+        await LoginAsAdminAsync(client);
+        var appointmentId = await CreateAppointmentForLuisAsync(client);
+
+        var response = await client.PutAsJsonAsync($"/api/appointments/{appointmentId}", new UpdateAppointmentRequest(
+            PamelaMarteId,
+            LuisMenaId,
+            DateTimeOffset.UtcNow.AddDays(3),
+            [ServiceType.Mantenimiento],
+            AppointmentPriority.Normal,
+            "Av. Evidence 123",
+            "Intento inválido de completar desde el formulario",
+            null,
+            AppointmentStatus.Completado));
+        var body = await response.Content.ReadAsStringAsync();
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, body);
+        body.Should().Contain("acciones del servicio");
     }
 
     [Fact]
@@ -145,7 +460,7 @@ public class AppointmentEvidenceEndpointTests : IClassFixture<TestApplicationFac
         var client = _factory.CreateClient(ClientOptions);
         await LoginAsAdminAsync(client);
         var appointmentId = await CreateAppointmentForLuisAsync(client);
-        await ViewAsLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
 
         await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
         await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino);
@@ -184,7 +499,7 @@ public class AppointmentEvidenceEndpointTests : IClassFixture<TestApplicationFac
         var client = _factory.CreateClient(ClientOptions);
         await LoginAsAdminAsync(client);
         var appointmentId = await CreateAppointmentForLuisAsync(client);
-        await ViewAsLuisAsync(client);
+        await LoginAsTechnicianAsync(client);
 
         await MoveToStatusAsync(client, appointmentId, AppointmentStatus.Confirmado);
         await MoveToStatusAsync(client, appointmentId, AppointmentStatus.EnCamino);
@@ -220,6 +535,11 @@ public class AppointmentEvidenceEndpointTests : IClassFixture<TestApplicationFac
     private static async Task LoginAsAdminAsync(HttpClient client)
     {
         await LoginWithRetryAsync(client, new LoginRequest("admin", "admin1234"));
+    }
+
+    private static async Task LoginAsTechnicianAsync(HttpClient client)
+    {
+        await LoginWithRetryAsync(client, new LoginRequest("tecnico", "tec1234"));
     }
 
     private static async Task ViewAsLuisAsync(HttpClient client)
@@ -266,9 +586,13 @@ public class AppointmentEvidenceEndpointTests : IClassFixture<TestApplicationFac
         return detail!.Appointment.Id.ToString();
     }
 
-    private static async Task MoveToStatusAsync(HttpClient client, string appointmentId, AppointmentStatus status)
+    private static async Task MoveToStatusAsync(HttpClient client, string appointmentId, AppointmentStatus status, TechnicianLocationRequest? technicianLocation = null, AppointmentCompletionRequest? completion = null)
     {
-        var response = await client.PostAsJsonAsync($"/api/appointments/{appointmentId}/status", new ChangeAppointmentStatusRequest(status));
+        var effectiveLocation = status == AppointmentStatus.EnCamino
+            ? technicianLocation ?? new TechnicianLocationRequest(18.486058m, -69.931212m)
+            : technicianLocation;
+
+        var response = await client.PostAsJsonAsync($"/api/appointments/{appointmentId}/status", new ChangeAppointmentStatusRequest(status, effectiveLocation, completion));
         var body = await response.Content.ReadAsStringAsync();
         response.StatusCode.Should().Be(HttpStatusCode.NoContent, body);
     }
