@@ -187,6 +187,26 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<DateTimeOffset?>("CompletionCapturedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CompletionReceiverName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("CompletionReceiverRelationship")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CompletionSignatureDataUrl")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CompletionWithoutSignatureDetail")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("CompletionWithoutSignatureReason")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -282,6 +302,14 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
                     b.Property<string>("ToStatus")
                         .IsRequired()
                         .HasColumnType("text");
@@ -298,6 +326,17 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<decimal?>("LastKnownLatitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<DateTimeOffset?>("LastKnownLocationCapturedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("LastKnownLongitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
 
                     b.Property<string>("Name")
                         .IsRequired()

@@ -45,6 +45,8 @@ public class AirSolutionsDbContext(DbContextOptions<AirSolutionsDbContext> optio
             builder.HasKey(x => x.Id);
             builder.Property(x => x.Name).HasMaxLength(150);
             builder.Property(x => x.Phone).HasMaxLength(40);
+            builder.Property(x => x.LastKnownLatitude).HasPrecision(9, 6);
+            builder.Property(x => x.LastKnownLongitude).HasPrecision(9, 6);
         });
 
         modelBuilder.Entity<ServiceAppointment>(builder =>
@@ -71,6 +73,11 @@ public class AirSolutionsDbContext(DbContextOptions<AirSolutionsDbContext> optio
             builder.Property(x => x.MapLink).HasMaxLength(2000);
             builder.Property(x => x.Latitude).HasPrecision(9, 6);
             builder.Property(x => x.Longitude).HasPrecision(9, 6);
+            builder.Property(x => x.CompletionReceiverRelationship).HasConversion<string>();
+            builder.Property(x => x.CompletionReceiverName).HasMaxLength(150);
+            builder.Property(x => x.CompletionSignatureDataUrl).HasColumnType("text");
+            builder.Property(x => x.CompletionWithoutSignatureReason).HasConversion<string>();
+            builder.Property(x => x.CompletionWithoutSignatureDetail).HasMaxLength(250);
             builder.Property(x => x.CreatedBy).HasMaxLength(120);
             builder.Property(x => x.UpdatedBy).HasMaxLength(120);
             builder.HasIndex(x => new { x.TechnicianId, x.ScheduledStartHour }).IsUnique();
@@ -100,6 +107,8 @@ public class AirSolutionsDbContext(DbContextOptions<AirSolutionsDbContext> optio
             builder.Property(x => x.ToStatus).HasConversion<string>();
             builder.Property(x => x.ActorRole).HasConversion<string>();
             builder.Property(x => x.ActorName).HasMaxLength(120);
+            builder.Property(x => x.Latitude).HasPrecision(9, 6);
+            builder.Property(x => x.Longitude).HasPrecision(9, 6);
             builder.HasOne(x => x.Appointment).WithMany(x => x.StatusEvents).HasForeignKey(x => x.AppointmentId);
         });
 
