@@ -116,13 +116,13 @@ export function AppointmentEvidenceGallerySheet({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-slate-950/35 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-end bg-slate-950/35 backdrop-blur-sm sm:items-start sm:justify-center sm:px-4 sm:py-6">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={dialogTitleId}
         aria-describedby={dialogDescriptionId}
-        className="max-h-[94vh] w-full overflow-y-auto rounded-t-[2rem] bg-white px-4 pb-5 pt-4 shadow-2xl sm:max-h-[92vh] sm:px-5 sm:pt-5"
+        className="max-h-[94vh] w-full overflow-y-auto rounded-t-[2rem] bg-white px-4 pb-5 pt-4 shadow-2xl sm:max-h-[calc(100vh-3rem)] sm:max-w-3xl sm:rounded-[2rem] sm:px-5 sm:pt-5"
       >
         <div className="mx-auto max-w-md space-y-4">
           <div className="flex items-center justify-between gap-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { parseMapLink } from "@/lib/location-utils";
 import type { Customer, CustomerFormInput } from "@/lib/types";
 
@@ -37,21 +37,56 @@ export function CustomerFormSheet({
   onCreate,
   onUpdate,
 }: CustomerFormSheetProps) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [customerSearch, setCustomerSearch] = useState("");
   const [form, setForm] = useState<CustomerFormInput>(emptyForm);
 
   const selectedCustomer = useMemo(
     () => customers.find((customer) => customer.id === selectedCustomerId) ?? null,
     [customers, selectedCustomerId],
   );
+  const filteredCustomers = useMemo(() => {
+    const normalizedSearch = customerSearch.trim().toLowerCase();
+
+    if (!normalizedSearch) {
+      return [];
+    }
+
+    return customers.filter((customer) => customer.name.trim().toLowerCase().includes(normalizedSearch));
+  }, [customerSearch, customers]);
   const parsedMapLink = useMemo(() => parseMapLink(form.mapLink), [form.mapLink]);
   const mapLinkError = form.mapLink.trim() && !parsedMapLink ? "Coloca un link válido de Google Maps." : null;
   const isSubmitDisabled = submitting || !form.name.trim() || !form.phone.trim() || Boolean(mapLinkError);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [onClose, open]);
 
   if (!open) return null;
 
   function handleNewCustomer() {
     setSelectedCustomerId(null);
+    setCustomerSearch("");
     setForm(emptyForm);
   }
 
@@ -70,15 +105,15 @@ export function CustomerFormSheet({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-slate-950/35 backdrop-blur-sm">
-      <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-[2rem] bg-white p-5 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-end bg-slate-950/35 backdrop-blur-sm sm:items-start sm:justify-center sm:px-4 sm:py-6">
+      <div role="dialog" aria-modal="true" className="max-h-[92vh] w-full overflow-y-auto rounded-t-[2rem] bg-white p-5 shadow-2xl sm:max-h-[calc(100vh-3rem)] sm:max-w-xl sm:rounded-[2rem]">
         <div className="mx-auto max-w-md space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-semibold text-slate-900">Clientes</h2>
               <p className="text-sm text-slate-500">Crea, edita y guarda el link principal de Google Maps por cliente.</p>
             </div>
-            <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}>
+            <button ref={closeButtonRef} type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}>
               ✕
             </button>
           </div>
@@ -97,8 +132,31 @@ export function CustomerFormSheet({
               </button>
             </div>
 
+            <label className="form-control mb-3 w-full">
+              <span className="label-text mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Buscar cliente</span>
+              <input
+                type="text"
+                className="input input-bordered w-full"
+                value={customerSearch}
+                onChange={(event) => setCustomerSearch(event.target.value)}
+                placeholder="Busca por nombre"
+              />
+            </label>
+
             <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
-              {customers.map((customer) => {
+              {!customerSearch.trim() ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-sm text-slate-500">
+                  Empieza a escribir para buscar un cliente guardado.
+                </div>
+              ) : null}
+
+              {customerSearch.trim() && filteredCustomers.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-sm text-slate-500">
+                  No encontramos clientes con ese nombre.
+                </div>
+              ) : null}
+
+              {filteredCustomers.map((customer) => {
                 const isSelected = customer.id === selectedCustomerId;
 
                 return (

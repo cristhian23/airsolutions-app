@@ -55,10 +55,10 @@ function getCustomerMapLink(customers: Customer[], customerId: string): string {
 
 function getAllowedStatusesForForm(appointment?: Appointment | null): readonly AppointmentFormInput["status"][] {
   if (appointment) {
-    return statuses;
+    return statuses.filter((status) => status === "Pendiente" || status === "Confirmado");
   }
 
-  return statuses.filter((status) => status !== "Trabajando" && status !== "Completado");
+  return statuses.filter((status) => status === "Pendiente" || status === "Confirmado");
 }
 
 function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
@@ -93,7 +93,7 @@ export function AppointmentFormSheet({
   const errorSummaryId = useId();
   const customerInputRef = useRef<HTMLInputElement>(null);
   const technicianInputRef = useRef<HTMLInputElement>(null);
-  const serviceTypesRef = useRef<HTMLSelectElement>(null);
+  const serviceTypesRef = useRef<HTMLInputElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const mapLinkInputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -292,14 +292,14 @@ export function AppointmentFormSheet({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-slate-950/35 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-end bg-slate-950/35 backdrop-blur-sm sm:items-start sm:justify-center sm:px-4 sm:py-6">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={dialogTitleId}
         aria-describedby={dialogDescriptionId}
-        className="max-h-[94vh] w-full overflow-y-auto rounded-t-[2rem] bg-white px-4 pb-5 pt-4 shadow-2xl sm:max-h-[92vh] sm:px-5 sm:pt-5"
+        className="max-h-[94vh] w-full overflow-y-auto rounded-t-[2rem] bg-white px-4 pb-5 pt-4 shadow-2xl sm:max-h-[calc(100vh-3rem)] sm:max-w-2xl sm:rounded-[2rem] sm:px-5 sm:pt-5"
       >
         <div className="mx-auto max-w-md space-y-4">
           <div className="flex items-center justify-between gap-3">
@@ -390,27 +390,46 @@ export function AppointmentFormSheet({
             </div>
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)] md:items-start">
-              <label className="form-control w-full">
+              <div className="form-control w-full">
                 <span className="label-text mb-1 text-sm font-medium text-slate-600">Servicios</span>
-                <select
-                  ref={serviceTypesRef}
-                  multiple
-                  className="select select-bordered min-h-40 w-full text-base md:min-h-36"
-                  value={form.serviceTypes}
-                  onChange={(event) => setForm((current) => ({ ...current, serviceTypes: collectSelectedValues(event) }))}
+                <div
+                  className={`rounded-[1.25rem] border bg-white p-2 ${shouldShowValidation && errors.serviceTypes ? "border-amber-300 ring-1 ring-amber-200" : "border-slate-200"}`}
                   aria-invalid={shouldShowValidation && Boolean(errors.serviceTypes)}
                   aria-describedby={shouldShowValidation && errors.serviceTypes ? serviceTypesErrorId : undefined}
                 >
-                  {serviceTypes.map((serviceType) => (
-                    <option key={serviceType} value={serviceType}>
-                      {serviceType}
-                    </option>
-                  ))}
-                </select>
+                  <div className="grid gap-2">
+                    {serviceTypes.map((serviceType, index) => {
+                      const checked = form.serviceTypes.includes(serviceType);
+
+                      return (
+                        <label
+                          key={serviceType}
+                          className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-[1rem] border px-3 py-3 text-sm transition ${checked ? "border-primary bg-primary/5 text-slate-900" : "border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50"}`}
+                        >
+                          <input
+                            ref={index === 0 ? serviceTypesRef : undefined}
+                            type="checkbox"
+                            className="checkbox checkbox-primary checkbox-sm"
+                            checked={checked}
+                            onChange={(event) =>
+                              setForm((current) => ({
+                                ...current,
+                                serviceTypes: event.target.checked
+                                  ? [...current.serviceTypes, serviceType]
+                                  : current.serviceTypes.filter((value) => value !== serviceType),
+                              }))
+                            }
+                          />
+                          <span className="font-medium">{serviceType}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
                 <span id={shouldShowValidation && errors.serviceTypes ? serviceTypesErrorId : undefined} className={`label-text mt-1 text-xs ${shouldShowValidation && errors.serviceTypes ? "text-amber-600" : "text-slate-500"}`}>
                   {shouldShowValidation && errors.serviceTypes ? errors.serviceTypes : "Selecciona uno o varios servicios."}
                 </span>
-              </label>
+              </div>
 
               <label className="form-control w-full">
                 <span className="label-text mb-1 text-sm font-medium text-slate-600">Prioridad</span>
