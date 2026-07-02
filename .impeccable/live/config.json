@@ -1,0 +1,8 @@
+{
+  "files": [
+    "frontend/airsolutions-web/app/layout.tsx"
+  ],
+  "insertBefore": "</body>",
+  "commentSyntax": "jsx",
+  "cspChecked": true
+}
