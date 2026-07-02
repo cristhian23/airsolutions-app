@@ -1,0 +1,329 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-02T20:20:00-04:00",
+  "title": "Design System: AirSolutions App",
+  "extensions": {
+    "colorMeta": {
+      "brand-blue": {
+        "role": "primary",
+        "displayName": "Dispatch Blue",
+        "canonical": "#1553a0",
+        "tonalRamp": [
+          "#08182f",
+          "#0d2750",
+          "#123971",
+          "#1553a0",
+          "#2f6fbe",
+          "#5a9fd6",
+          "#9ec7ea",
+          "#dcebf7"
+        ]
+      },
+      "support-blue": {
+        "role": "secondary",
+        "displayName": "Service Sky",
+        "canonical": "#5a9fd6",
+        "tonalRamp": [
+          "#10283d",
+          "#1d4565",
+          "#2f6f94",
+          "#5a9fd6",
+          "#7ab3df",
+          "#9ec7ea",
+          "#c6dff2",
+          "#eaf4fb"
+        ]
+      },
+      "app-background": {
+        "role": "neutral",
+        "displayName": "Operations Canvas",
+        "canonical": "#f3f7fb",
+        "tonalRamp": [
+          "#1a2128",
+          "#34404e",
+          "#5c6774",
+          "#8b95a0",
+          "#b9c4d0",
+          "#dbe4ed",
+          "#f3f7fb",
+          "#fbfdff"
+        ]
+      },
+      "surface-white": {
+        "role": "neutral",
+        "displayName": "Paper Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#202020",
+          "#4a4a4a",
+          "#767676",
+          "#a3a3a3",
+          "#cfcfcf",
+          "#ececec",
+          "#ffffff",
+          "#ffffff"
+        ]
+      },
+      "surface-soft": {
+        "role": "neutral",
+        "displayName": "Soft Panel",
+        "canonical": "#f8fafc",
+        "tonalRamp": [
+          "#1a1d22",
+          "#333944",
+          "#59606b",
+          "#868d98",
+          "#b7bec9",
+          "#dde3eb",
+          "#f8fafc",
+          "#fcfdfe"
+        ]
+      },
+      "text-strong": {
+        "role": "neutral",
+        "displayName": "Ink Slate",
+        "canonical": "#0f172a",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#e2e8f0"
+        ]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Muted Steel",
+        "canonical": "#5b6b82",
+        "tonalRamp": [
+          "#1c2430",
+          "#313d4d",
+          "#47566b",
+          "#5b6b82",
+          "#7a889b",
+          "#a4afbc",
+          "#ced5dd",
+          "#edf1f5"
+        ]
+      },
+      "border-soft": {
+        "role": "neutral",
+        "displayName": "Quiet Border",
+        "canonical": "#cbd5e1",
+        "tonalRamp": [
+          "#253040",
+          "#465367",
+          "#6c7a8f",
+          "#98a6ba",
+          "#cbd5e1",
+          "#d9e0e8",
+          "#e9eef3",
+          "#f7fafc"
+        ]
+      },
+      "success-blue": {
+        "role": "secondary",
+        "displayName": "Completed Blue",
+        "canonical": "#5a9fd6",
+        "tonalRamp": [
+          "#10283d",
+          "#1d4565",
+          "#2f6f94",
+          "#5a9fd6",
+          "#7ab3df",
+          "#9ec7ea",
+          "#c6dff2",
+          "#eaf4fb"
+        ]
+      },
+      "warning-amber": {
+        "role": "tertiary",
+        "displayName": "Route Amber",
+        "canonical": "#f59e0b",
+        "tonalRamp": [
+          "#3d2605",
+          "#6c4307",
+          "#a56408",
+          "#f59e0b",
+          "#f8b63f",
+          "#fbce7b",
+          "#fde7b8",
+          "#fff6e5"
+        ]
+      },
+      "danger-rose": {
+        "role": "tertiary",
+        "displayName": "Alert Rose",
+        "canonical": "#e11d48",
+        "tonalRamp": [
+          "#3d0c18",
+          "#6f1129",
+          "#a31538",
+          "#e11d48",
+          "#eb4d71",
+          "#f48ba0",
+          "#fac4cf",
+          "#fef0f3"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Login and rare top-level entry headlines."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headers inside authenticated surfaces."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Service names and compact section titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Operational copy and helper text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Eyebrows, uppercase metadata, and compact UI labeling."
+      }
+    },
+    "shadows": [
+      {
+        "name": "resting-surface",
+        "value": "0 1px 2px rgba(15, 23, 42, 0.06)",
+        "purpose": "Default lift for standard cards."
+      },
+      {
+        "name": "prominent-surface",
+        "value": "0 10px 24px rgba(15, 23, 42, 0.08)",
+        "purpose": "Stronger emphasis for key panels or promoted cards."
+      },
+      {
+        "name": "active-chip-lift",
+        "value": "0 8px 18px rgba(21, 83, 160, 0.14)",
+        "purpose": "Active filter and selected-chip feedback."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-transition",
+        "value": "180ms ease",
+        "purpose": "Default quick state change for chips, borders, and color changes."
+      },
+      {
+        "name": "hover-lift",
+        "value": "150ms ease-out",
+        "purpose": "Short feedback on tappable cards and icon actions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile-shell",
+        "value": "max-width: 28rem"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Decisive mobile-first action button for submit and confirmation flows.",
+      "html": "<button class=\"ds-btn-primary\">Entrar</button>",
+      "css": ".ds-btn-primary { background: var(--primary, #1553a0); color: #ffffff; padding: 0.75rem 1rem; min-height: 3rem; border: 0; border-radius: 1rem; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 0.95rem; font-weight: 700; cursor: pointer; transition: transform 150ms ease-out, box-shadow 180ms ease, background-color 180ms ease; box-shadow: 0 8px 18px rgba(21, 83, 160, 0.18); } .ds-btn-primary:hover { transform: translateY(-1px); box-shadow: 0 12px 24px rgba(21, 83, 160, 0.22); } .ds-btn-primary:focus-visible { outline: 2px solid rgba(21, 83, 160, 0.22); outline-offset: 2px; } .ds-btn-primary:active { transform: translateY(0); box-shadow: 0 6px 14px rgba(21, 83, 160, 0.18); }"
+    },
+    {
+      "name": "Soft Surface Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "Default content container for agenda modules, lists, and panels.",
+      "html": "<section class=\"ds-card\"><p class=\"ds-card-eyebrow\">Agenda</p><h3 class=\"ds-card-title\">Servicios del día</h3><p class=\"ds-card-copy\">Superficie principal para bloques operativos dentro de la app.</p></section>",
+      "css": ".ds-card { background: rgba(255,255,255,0.96); color: #0f172a; border: 1px solid rgba(203, 213, 225, 0.78); border-radius: 1.75rem; padding: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-card-eyebrow { margin: 0; color: #5b6b82; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; } .ds-card-title { margin: 0.6rem 0 0; font-size: 1.125rem; line-height: 1.3; font-weight: 600; } .ds-card-copy { margin: 0.5rem 0 0; color: #5b6b82; font-size: 0.875rem; line-height: 1.5; }"
+    },
+    {
+      "name": "Active Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip-filter",
+      "description": "Filter/control chip for state-driven selection in mobile toolbars.",
+      "html": "<button class=\"ds-chip\" type=\"button\">Confirmado</button>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 2.5rem; padding: 0.55rem 0.95rem; border-radius: 999px; border: 1px solid rgba(21, 83, 160, 0.22); background: rgba(21, 83, 160, 0.1); color: #1553a0; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease; box-shadow: 0 8px 18px rgba(21, 83, 160, 0.14); } .ds-chip:hover { background: rgba(21, 83, 160, 0.14); } .ds-chip:focus-visible { outline: 2px solid rgba(21, 83, 160, 0.22); outline-offset: 2px; }"
+    },
+    {
+      "name": "Operational Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Standard text input for login, forms, and admin data entry.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Empresa</span><input class=\"ds-input\" placeholder=\"tu-empresa\" /></label>",
+      "css": ".ds-field { display: grid; gap: 0.35rem; font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-field-label { color: #475569; font-size: 0.875rem; font-weight: 500; } .ds-input { width: 100%; min-height: 3rem; padding: 0.75rem 1rem; border-radius: 1rem; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font: inherit; transition: border-color 180ms ease, box-shadow 180ms ease; } .ds-input::placeholder { color: #64748b; } .ds-input:hover { border-color: #94a3b8; } .ds-input:focus-visible { outline: 2px solid rgba(21, 83, 160, 0.18); outline-offset: 0; border-color: #1553a0; }"
+    },
+    {
+      "name": "Status Pill Completed",
+      "kind": "custom",
+      "refersTo": "panel-soft",
+      "description": "Semantic full-pill status badge for service-state clarity.",
+      "html": "<span class=\"ds-status-pill\">Completado</span>",
+      "css": ".ds-status-pill { display: inline-flex; align-items: center; min-height: 2rem; padding: 0.25rem 0.75rem; border-radius: 999px; border: 1px solid rgba(90, 159, 214, 0.2); background: #5a9fd6; color: #ffffff; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-weight: 700; letter-spacing: 0; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Pocket Dispatch Console",
+    "overview": "This system is a mobile operations surface first and a dashboard second. It should feel like a trustworthy field tool: calm enough for daily use, structured enough for coordination, and polished enough to signal control without drifting into spectacle. The visual language is light, clean, and highly legible, with one disciplined blue accent carrying the brand and the primary actions.\n\nThe system rejects three failure modes outright: generic SaaS template UI, visually overloaded admin screens, and marketing-page theatrics. AirSolutions should never feel like a cloned dashboard kit, never rely on decorative effects to create importance, and never trade operational clarity for presentation drama. Familiarity is a feature here, but it must be earned familiarity with better spacing, stronger hierarchy, and better mobile ergonomics than the default template.",
+    "keyCharacteristics": [
+      "Large, touch-friendly radii and controls.",
+      "Soft white surfaces over a cool operational background.",
+      "One disciplined blue accent for action, identity, and active state.",
+      "Quiet shadows used sparingly for lift, not as decoration.",
+      "Dense-enough information presentation without visual noise."
+    ],
+    "rules": [
+      {
+        "name": "The One Accent Rule",
+        "body": "#1553a0 is not decoration. It is reserved for primary action, current state, and brand-bearing moments. If everything is blue, nothing is important.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cool Surface Rule",
+        "body": "Backgrounds stay in the cool neutral family. Do not introduce beige, cream, or warm paper tones to fake polish; that immediately breaks the product posture.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Display-Theatrics Rule",
+        "body": "Product labels, chips, buttons, and data views stay in the product scale. No oversized fluid hero logic inside the app shell.",
+        "section": "typography"
+      },
+      {
+        "name": "The Eyebrow Is a Signal Rule",
+        "body": "Uppercase tracked labels are allowed only when they organize the interface. They are not decorative seasoning to sprinkle everywhere.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-Until-Needed Rule",
+        "body": "Surfaces start quiet. Shadows appear only when they clarify importance, grouping, or active state.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the app background in the cool operational family (#f3f7fb, #f8fafc, white) and let the blue system provide the identity.",
+      "Do use generous radii (1rem–2rem) and comfortable padding for touch-first interaction.",
+      "Do make important states legible through hierarchy first: placement, contrast, spacing, then color.",
+      "Do keep primary actions visually consistent across login, agenda, forms, and detail screens.",
+      "Do preserve strong focus treatment and readable helper text as part of the default product quality bar."
+    ],
+    "donts": [
+      "Don't make the app feel like generic SaaS template UI with interchangeable cards, anonymous admin styling, or dashboard-kit sameness.",
+      "Don't make it visually overloaded with heavy shadows, loud gradients, decorative motion, or too many simultaneous emphasis colors.",
+      "Don't drift into marketing-page behavior: no hero theatrics, no presentation-first spacing, no landing-page composition logic inside the product shell.",
+      "Don't use beige, cream, or fake-paper warm neutrals in place of the current cool operational surfaces.",
+      "Don't saturate inactive states or treat the primary blue as a decorative wash across whole screens."
+    ]
+  }
+}
