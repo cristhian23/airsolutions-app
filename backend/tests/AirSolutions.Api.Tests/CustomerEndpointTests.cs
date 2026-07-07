@@ -79,7 +79,7 @@ public class CustomerEndpointTests : IClassFixture<TestApplicationFactory>
 
     private static async Task LoginAsAdminAsync(HttpClient client)
     {
-        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "admin1234"));
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("airsolutions", "admin", "admin1234"));
         var loginBody = await loginResponse.Content.ReadAsStringAsync();
         loginResponse.StatusCode.Should().Be(HttpStatusCode.OK, loginBody);
     }

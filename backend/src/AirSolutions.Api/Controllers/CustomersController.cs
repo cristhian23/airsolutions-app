@@ -29,6 +29,7 @@ public class CustomersController(AirSolutionsDbContext dbContext) : ControllerBa
         }
 
         var customers = await dbContext.Customers
+            .Where(x => x.CompanyId == actor.CompanyId)
             .OrderBy(x => x.Name)
             .Select(x => new CustomerResponse(x.Id, x.Name, x.Phone, x.MapLink))
             .ToListAsync(cancellationToken);
@@ -55,7 +56,10 @@ public class CustomersController(AirSolutionsDbContext dbContext) : ControllerBa
         }
 
         var normalizedName = NormalizeCustomerName(request.Name);
-        var exists = await dbContext.Customers.AnyAsync(x => x.Name.ToUpper() == normalizedName, cancellationToken);
+        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
+        var exists = await dbContext.Customers.AnyAsync(
+            x => x.CompanyId == actor.CompanyId && x.Name.ToUpper() == normalizedName,
+            cancellationToken);
         if (exists)
         {
             return Conflict(new { message = "Ya existe un cliente con ese nombre." });
@@ -64,6 +68,7 @@ public class CustomersController(AirSolutionsDbContext dbContext) : ControllerBa
         var customer = new Customer
         {
             Id = Guid.NewGuid(),
+            CompanyId = actor.CompanyId,
             Name = CleanText(request.Name),
             Phone = CleanText(request.Phone),
             MapLink = GoogleMapsLinkValidator.Normalize(request.MapLink),
@@ -93,14 +98,17 @@ public class CustomersController(AirSolutionsDbContext dbContext) : ControllerBa
             return BadRequest(new { message = "El link del mapa debe ser una URL válida." });
         }
 
-        var customer = await dbContext.Customers.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
+        var customer = await dbContext.Customers.FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
         if (customer is null)
         {
             return NotFound();
         }
 
         var normalizedName = NormalizeCustomerName(request.Name);
-        var exists = await dbContext.Customers.AnyAsync(x => x.Id != id && x.Name.ToUpper() == normalizedName, cancellationToken);
+        var exists = await dbContext.Customers.AnyAsync(
+            x => x.CompanyId == actor.CompanyId && x.Id != id && x.Name.ToUpper() == normalizedName,
+            cancellationToken);
         if (exists)
         {
             return Conflict(new { message = "Ya existe un cliente con ese nombre." });

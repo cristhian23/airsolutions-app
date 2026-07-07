@@ -29,7 +29,9 @@ $requiredKeys = @(
 $optionalBackendKeys = @(
   "SUPABASE_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
-  "SUPABASE_BUCKET_SERVICE_EVIDENCE"
+  "SUPABASE_BUCKET_SERVICE_EVIDENCE",
+  "PlatformAdmin__Username",
+  "PlatformAdmin__Password"
 )
 
 foreach ($requiredKey in $requiredKeys) {
@@ -63,13 +65,17 @@ foreach ($optionalBackendKey in $optionalBackendKeys) {
   }
 }
 
-$backendEnvironmentAssignments = foreach ($entry in $backendEnvironment.GetEnumerator()) {
-  $escapedValue = $entry.Value.Replace("'", "''")
-  "`$env:$($entry.Key)='$escapedValue'"
+$previousBackendEnvironment = @{}
+foreach ($entry in $backendEnvironment.GetEnumerator()) {
+  $previousBackendEnvironment[$entry.Key] = [Environment]::GetEnvironmentVariable($entry.Key, "Process")
+  [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, "Process")
 }
 
-$backendCommand = ($backendEnvironmentAssignments -join '; ') + "; dotnet run --project 'backend/src/AirSolutions.Api'"
-
 docker compose --env-file $envFilePath -f "infra/docker-compose.yml" up -d
-Start-Process powershell -ArgumentList '-NoExit', '-Command', $backendCommand
+Start-Process powershell -ArgumentList '-NoExit', '-Command', 'dotnet run --project "backend/src/AirSolutions.Api"'
+
+foreach ($entry in $previousBackendEnvironment.GetEnumerator()) {
+  [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, "Process")
+}
+
 Start-Process powershell -ArgumentList '-NoExit', '-Command', 'npm run dev --prefix "frontend/airsolutions-web"'

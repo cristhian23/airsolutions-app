@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using System.Text.Json.Serialization;
@@ -80,11 +81,76 @@ builder.Services
                 {
                     context.RejectPrincipal();
                     await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                    return;
+                }
+
+                var actor = AuthenticatedActorContextAccessor.From(context.Principal!);
+                var dbContext = context.HttpContext.RequestServices.GetRequiredService<AirSolutionsDbContext>();
+                var userSessionState = await dbContext.Users
+                    .Where(user => user.Id == actor.UserId)
+                    .Select(user => new
+                    {
+                        user.IsActive,
+                        user.AuthVersion,
+                        CompanyIsActive = user.Company != null && user.Company.IsActive,
+                    })
+                    .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                if (userSessionState is null
+                    || !userSessionState.IsActive
+                    || !userSessionState.CompanyIsActive
+                    || !string.Equals(userSessionState.AuthVersion, context.Principal!.FindFirstValue(AuthClaimTypes.AuthVersion), StringComparison.Ordinal))
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                }
+            },
+        };
+    })
+    .AddCookie(PlatformAdminAuthDefaults.AuthenticationScheme, options =>
+    {
+        var allowsInsecureRequestCookies = builder.Environment.IsDevelopment()
+            || builder.Environment.IsEnvironment("Testing");
+
+        options.Cookie.Name = "airsolutions.platform";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = allowsInsecureRequestCookies
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        options.SlidingExpiration = true;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.Events = new CookieAuthenticationEvents
+        {
+            OnRedirectToLogin = context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return Task.CompletedTask;
+            },
+            OnRedirectToAccessDenied = context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return Task.CompletedTask;
+            },
+            OnValidatePrincipal = async context =>
+            {
+                if (!PlatformAdminContextAccessor.IsValid(context.Principal!))
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(PlatformAdminAuthDefaults.AuthenticationScheme);
                 }
             },
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(PlatformAdminAuthDefaults.PolicyName, policy =>
+    {
+        policy.AuthenticationSchemes.Add(PlatformAdminAuthDefaults.AuthenticationScheme);
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim(PlatformAdminClaimTypes.IsPlatformAdmin, bool.TrueString);
+    });
+});
 
 var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>();
 
@@ -134,7 +200,10 @@ builder.Services.AddRateLimiter(options =>
     };
     options.AddPolicy("auth-login", httpContext =>
     {
-        var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var partitionKey = builder.Environment.IsEnvironment("Testing")
+            ? httpContext.Request.Headers["X-Test-RateLimit-Key"].FirstOrDefault()
+                ?? httpContext.TraceIdentifier
+            : httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
         return RateLimitPartition.GetFixedWindowLimiter(
             partitionKey,

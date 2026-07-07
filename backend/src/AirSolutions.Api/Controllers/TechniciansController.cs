@@ -23,6 +23,7 @@ public class TechniciansController(AirSolutionsDbContext dbContext) : Controller
         }
 
         var technicians = await dbContext.Technicians
+            .Where(x => x.CompanyId == actor.CompanyId)
             .OrderBy(x => x.Name)
             .Select(x => new TechnicianResponse(
                 x.Id,

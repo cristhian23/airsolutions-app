@@ -534,12 +534,12 @@ public class AppointmentEvidenceEndpointTests : IClassFixture<TestApplicationFac
 
     private static async Task LoginAsAdminAsync(HttpClient client)
     {
-        await LoginWithRetryAsync(client, new LoginRequest("admin", "admin1234"));
+        await LoginWithRetryAsync(client, new LoginRequest("airsolutions", "admin", "admin1234"));
     }
 
     private static async Task LoginAsTechnicianAsync(HttpClient client)
     {
-        await LoginWithRetryAsync(client, new LoginRequest("tecnico", "tec1234"));
+        await LoginWithRetryAsync(client, new LoginRequest("airsolutions", "tecnico", "tec1234"));
     }
 
     private static async Task ViewAsLuisAsync(HttpClient client)

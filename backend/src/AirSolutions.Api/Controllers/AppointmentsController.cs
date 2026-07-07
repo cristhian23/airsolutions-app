@@ -52,7 +52,14 @@ public class AppointmentsController(
 
     private static bool TechnicianOwnsAppointment(AuthenticatedActorContext actor, ServiceAppointment appointment)
     {
-        return actor.TechnicianId.HasValue && appointment.TechnicianId == actor.TechnicianId.Value;
+        return actor.TechnicianId.HasValue
+            && appointment.CompanyId == actor.CompanyId
+            && appointment.TechnicianId == actor.TechnicianId.Value;
+    }
+
+    private static IQueryable<ServiceAppointment> ScopeAppointmentsToCompany(IQueryable<ServiceAppointment> query, AuthenticatedActorContext actor)
+    {
+        return query.Where(x => x.CompanyId == actor.CompanyId);
     }
 
     private static bool CanBeDeleted(AppointmentStatus status)
@@ -111,12 +118,13 @@ public class AppointmentsController(
     }
 
     private async Task<AppointmentEvidenceSummaryResponse> BuildEvidenceSummaryAsync(
+        Guid companyId,
         Guid appointmentId,
         AppointmentStatus status,
         CancellationToken cancellationToken)
     {
         var phaseCounts = await dbContext.AppointmentEvidences
-            .Where(x => x.AppointmentId == appointmentId)
+            .Where(x => x.CompanyId == companyId && x.AppointmentId == appointmentId)
             .GroupBy(x => x.Phase)
             .Select(group => new { Phase = group.Key, Count = group.Count() })
             .ToListAsync(cancellationToken);
@@ -134,6 +142,7 @@ public class AppointmentsController(
     }
 
     private async Task<string?> GetEvidenceRequirementErrorAsync(
+        Guid companyId,
         Guid appointmentId,
         AppointmentStatus nextStatus,
         CancellationToken cancellationToken)
@@ -143,7 +152,7 @@ public class AppointmentsController(
             return null;
         }
 
-        var summary = await BuildEvidenceSummaryAsync(appointmentId, nextStatus, cancellationToken);
+        var summary = await BuildEvidenceSummaryAsync(companyId, appointmentId, nextStatus, cancellationToken);
 
         if (nextStatus == AppointmentStatus.Trabajando && summary.StartCount < AppointmentEvidencePolicy.MinimumRequiredFilesPerPhase)
         {
@@ -337,10 +346,13 @@ public class AppointmentsController(
         [FromQuery] Guid? technicianId,
         CancellationToken cancellationToken)
     {
-        var query = dbContext.Appointments
+        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
+        var query = ScopeAppointmentsToCompany(
+            dbContext.Appointments
             .Include(x => x.Customer)
             .Include(x => x.Technician)
-            .AsQueryable();
+            .AsQueryable(),
+            actor);
 
         if (from.HasValue)
         {
@@ -356,8 +368,6 @@ public class AppointmentsController(
         {
             query = query.Where(x => x.TechnicianId == technicianId.Value);
         }
-
-        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
 
         if (actor.EffectiveRole == UserRole.Technician)
         {
@@ -379,17 +389,16 @@ public class AppointmentsController(
     [HttpGet("appointments/{id:guid}")]
     public async Task<ActionResult<AppointmentDetailResponse>> GetAppointment(Guid id, CancellationToken cancellationToken)
     {
+        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
         var appointment = await dbContext.Appointments
             .Include(x => x.Customer)
             .Include(x => x.Technician)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (appointment is null)
         {
             return NotFound();
         }
-
-        var actor = AuthenticatedActorContextAccessor.From(HttpContext);
 
         if (actor.EffectiveRole == UserRole.Technician && !TechnicianOwnsAppointment(actor, appointment))
         {
@@ -397,7 +406,7 @@ public class AppointmentsController(
         }
 
         var events = await dbContext.StatusEvents
-            .Where(x => x.AppointmentId == id)
+            .Where(x => x.CompanyId == actor.CompanyId && x.AppointmentId == id)
             .OrderByDescending(x => x.ChangedAt)
             .Select(x => new AppointmentStatusEventResponse(
                 x.Id,
@@ -409,7 +418,7 @@ public class AppointmentsController(
             .ToListAsync(cancellationToken);
 
         var notes = await dbContext.AppointmentNotes
-            .Where(x => x.AppointmentId == id)
+            .Where(x => x.CompanyId == actor.CompanyId && x.AppointmentId == id)
             .OrderByDescending(x => x.CreatedAt)
             .Select(x => new AppointmentNoteResponse(
                 x.Id,
@@ -419,7 +428,7 @@ public class AppointmentsController(
                 x.CreatedAt))
             .ToListAsync(cancellationToken);
 
-        var evidenceSummary = await BuildEvidenceSummaryAsync(appointment.Id, appointment.Status, cancellationToken);
+        var evidenceSummary = await BuildEvidenceSummaryAsync(actor.CompanyId, appointment.Id, appointment.Status, cancellationToken);
 
         return Ok(new AppointmentDetailResponse(appointment.ToResponse(), events, notes, evidenceSummary, BuildCompletionResponse(appointment)));
     }
@@ -441,7 +450,7 @@ public class AppointmentsController(
             return BadRequest(new { message = "La ubicación enviada no es válida." });
         }
 
-        var technician = await dbContext.Technicians.FirstOrDefaultAsync(x => x.Id == actor.TechnicianId.Value, cancellationToken);
+        var technician = await dbContext.Technicians.FirstOrDefaultAsync(x => x.Id == actor.TechnicianId.Value && x.CompanyId == actor.CompanyId, cancellationToken);
         if (technician is null)
         {
             return NotFound();
@@ -458,7 +467,7 @@ public class AppointmentsController(
         var actor = AuthenticatedActorContextAccessor.From(HttpContext);
         var appointment = await dbContext.Appointments
             .Include(x => x.Technician)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (appointment is null)
         {
@@ -471,7 +480,7 @@ public class AppointmentsController(
         }
 
         var events = await dbContext.StatusEvents
-            .Where(x => x.AppointmentId == id)
+            .Where(x => x.CompanyId == actor.CompanyId && x.AppointmentId == id)
             .OrderByDescending(x => x.ChangedAt)
             .Select(x => new AppointmentStatusEventResponse(
                 x.Id,
@@ -491,7 +500,7 @@ public class AppointmentsController(
         var actor = AuthenticatedActorContextAccessor.From(HttpContext);
         var appointment = await dbContext.Appointments
             .Include(x => x.Technician)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (appointment is null)
         {
@@ -509,7 +518,7 @@ public class AppointmentsController(
         }
 
         var evidences = await dbContext.AppointmentEvidences
-            .Where(x => x.AppointmentId == id)
+            .Where(x => x.CompanyId == actor.CompanyId && x.AppointmentId == id)
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
 
@@ -545,7 +554,7 @@ public class AppointmentsController(
         var actor = AuthenticatedActorContextAccessor.From(HttpContext);
         var appointment = await dbContext.Appointments
             .Include(x => x.Technician)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (appointment is null)
         {
@@ -563,7 +572,7 @@ public class AppointmentsController(
         }
 
         var evidence = await dbContext.AppointmentEvidences
-            .FirstOrDefaultAsync(x => x.Id == evidenceId && x.AppointmentId == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == evidenceId && x.CompanyId == actor.CompanyId && x.AppointmentId == id, cancellationToken);
 
         if (evidence is null)
         {
@@ -571,7 +580,7 @@ public class AppointmentsController(
         }
 
         var samePhaseCount = await dbContext.AppointmentEvidences
-            .CountAsync(x => x.AppointmentId == id && x.Phase == evidence.Phase, cancellationToken);
+            .CountAsync(x => x.CompanyId == actor.CompanyId && x.AppointmentId == id && x.Phase == evidence.Phase, cancellationToken);
         var remainingCount = Math.Max(0, samePhaseCount - 1);
         var deletionError = GetEvidenceDeletionError(appointment.Status, evidence.Phase, remainingCount);
 
@@ -586,7 +595,7 @@ public class AppointmentsController(
         appointment.UpdatedBy = actor.ActorName;
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return Ok(await BuildEvidenceSummaryAsync(appointment.Id, appointment.Status, cancellationToken));
+        return Ok(await BuildEvidenceSummaryAsync(actor.CompanyId, appointment.Id, appointment.Status, cancellationToken));
     }
 
     [HttpGet("my-agenda")]
@@ -605,7 +614,7 @@ public class AppointmentsController(
         var query = dbContext.Appointments
             .Include(x => x.Customer)
             .Include(x => x.Technician)
-            .Where(x => x.TechnicianId == actor.TechnicianId.Value)
+            .Where(x => x.CompanyId == actor.CompanyId && x.TechnicianId == actor.TechnicianId.Value)
             .AsQueryable();
 
         if (from.HasValue)
@@ -654,8 +663,8 @@ public class AppointmentsController(
             return BadRequest(new { message = "Los servicios creados desde el formulario solo pueden iniciar en Pendiente o Confirmado." });
         }
 
-        var customer = await dbContext.Customers.FirstOrDefaultAsync(x => x.Id == request.CustomerId, cancellationToken);
-        var technician = await dbContext.Technicians.FirstOrDefaultAsync(x => x.Id == request.TechnicianId, cancellationToken);
+        var customer = await dbContext.Customers.FirstOrDefaultAsync(x => x.Id == request.CustomerId && x.CompanyId == actor.CompanyId, cancellationToken);
+        var technician = await dbContext.Technicians.FirstOrDefaultAsync(x => x.Id == request.TechnicianId && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (customer is null || technician is null)
         {
@@ -669,6 +678,7 @@ public class AppointmentsController(
         var appointment = new ServiceAppointment
         {
             Id = Guid.NewGuid(),
+            CompanyId = actor.CompanyId,
             CustomerId = request.CustomerId,
             TechnicianId = request.TechnicianId,
             ScheduledStart = scheduledStartUtc,
@@ -692,6 +702,7 @@ public class AppointmentsController(
         dbContext.Notifications.Add(new NotificationRecord
         {
             Id = Guid.NewGuid(),
+            CompanyId = actor.CompanyId,
             AppointmentId = appointment.Id,
             RecipientRole = UserRole.Technician.ToString(),
             RecipientTechnicianId = technician.Id,
@@ -713,13 +724,13 @@ public class AppointmentsController(
         var created = await dbContext.Appointments
             .Include(x => x.Customer)
             .Include(x => x.Technician)
-            .FirstAsync(x => x.Id == appointment.Id, cancellationToken);
+            .FirstAsync(x => x.Id == appointment.Id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         var detail = new AppointmentDetailResponse(
             created.ToResponse(),
             [],
             [],
-            await BuildEvidenceSummaryAsync(created.Id, created.Status, cancellationToken),
+            await BuildEvidenceSummaryAsync(actor.CompanyId, created.Id, created.Status, cancellationToken),
             BuildCompletionResponse(created));
 
         return CreatedAtAction(nameof(GetAppointment), new { id = created.Id }, detail);
@@ -761,15 +772,15 @@ public class AppointmentsController(
         var appointment = await dbContext.Appointments
             .Include(x => x.Customer)
             .Include(x => x.Technician)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (appointment is null)
         {
             return NotFound();
         }
 
-        var customer = await dbContext.Customers.FirstOrDefaultAsync(x => x.Id == request.CustomerId, cancellationToken);
-        var technician = await dbContext.Technicians.FirstOrDefaultAsync(x => x.Id == request.TechnicianId, cancellationToken);
+        var customer = await dbContext.Customers.FirstOrDefaultAsync(x => x.Id == request.CustomerId && x.CompanyId == actor.CompanyId, cancellationToken);
+        var technician = await dbContext.Technicians.FirstOrDefaultAsync(x => x.Id == request.TechnicianId && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (customer is null || technician is null)
         {
@@ -811,7 +822,7 @@ public class AppointmentsController(
                 return BadRequest(new { message = "Transición de estado no permitida." });
             }
 
-            var evidenceRequirementError = await GetEvidenceRequirementErrorAsync(appointment.Id, request.Status, cancellationToken);
+            var evidenceRequirementError = await GetEvidenceRequirementErrorAsync(actor.CompanyId, appointment.Id, request.Status, cancellationToken);
             if (evidenceRequirementError is not null)
             {
                 return BadRequest(new { message = evidenceRequirementError });
@@ -820,6 +831,7 @@ public class AppointmentsController(
             dbContext.StatusEvents.Add(new ServiceStatusEvent
             {
                 Id = Guid.NewGuid(),
+                CompanyId = actor.CompanyId,
                 AppointmentId = appointment.Id,
                 FromStatus = previousStatus,
                 ToStatus = request.Status,
@@ -834,6 +846,7 @@ public class AppointmentsController(
             dbContext.Notifications.Add(new NotificationRecord
             {
                 Id = Guid.NewGuid(),
+                CompanyId = actor.CompanyId,
                 AppointmentId = appointment.Id,
                 RecipientRole = UserRole.Technician.ToString(),
                 RecipientTechnicianId = technician.Id,
@@ -869,7 +882,7 @@ public class AppointmentsController(
         }
 
         var appointment = await dbContext.Appointments
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (appointment is null)
         {
@@ -882,7 +895,7 @@ public class AppointmentsController(
         }
 
         var relatedNotifications = await dbContext.Notifications
-            .Where(x => x.AppointmentId == id)
+            .Where(x => x.CompanyId == actor.CompanyId && x.AppointmentId == id)
             .ToListAsync(cancellationToken);
 
         foreach (var notification in relatedNotifications)
@@ -908,7 +921,7 @@ public class AppointmentsController(
         var actor = AuthenticatedActorContextAccessor.From(HttpContext);
         var appointment = await dbContext.Appointments
             .Include(x => x.Technician)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (appointment is null)
         {
@@ -942,7 +955,7 @@ public class AppointmentsController(
         }
 
         var existingCount = await dbContext.AppointmentEvidences
-            .CountAsync(x => x.AppointmentId == id && x.Phase == evidencePhase, cancellationToken);
+            .CountAsync(x => x.CompanyId == actor.CompanyId && x.AppointmentId == id && x.Phase == evidencePhase, cancellationToken);
 
         if (existingCount + files.Count > AppointmentEvidencePolicy.MaxFilesPerPhase)
         {
@@ -982,6 +995,7 @@ public class AppointmentsController(
             dbContext.AppointmentEvidences.Add(new AppointmentEvidence
             {
                 Id = Guid.NewGuid(),
+                CompanyId = actor.CompanyId,
                 AppointmentId = appointment.Id,
                 Phase = evidencePhase,
                 StoragePath = storagePath,
@@ -998,7 +1012,7 @@ public class AppointmentsController(
         appointment.UpdatedBy = actor.ActorName;
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return Ok(await BuildEvidenceSummaryAsync(appointment.Id, appointment.Status, cancellationToken));
+        return Ok(await BuildEvidenceSummaryAsync(actor.CompanyId, appointment.Id, appointment.Status, cancellationToken));
     }
 
     [HttpPost("appointments/{id:guid}/status")]
@@ -1010,7 +1024,7 @@ public class AppointmentsController(
         var actor = AuthenticatedActorContextAccessor.From(HttpContext);
         var appointment = await dbContext.Appointments
             .Include(x => x.Technician)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (appointment is null)
         {
@@ -1032,7 +1046,7 @@ public class AppointmentsController(
             return BadRequest(new { message = "Transición de estado no permitida." });
         }
 
-        var evidenceRequirementError = await GetEvidenceRequirementErrorAsync(appointment.Id, request.Status, cancellationToken);
+        var evidenceRequirementError = await GetEvidenceRequirementErrorAsync(actor.CompanyId, appointment.Id, request.Status, cancellationToken);
         if (evidenceRequirementError is not null)
         {
             return BadRequest(new { message = evidenceRequirementError });
@@ -1088,6 +1102,7 @@ public class AppointmentsController(
         dbContext.StatusEvents.Add(new ServiceStatusEvent
         {
             Id = Guid.NewGuid(),
+            CompanyId = actor.CompanyId,
             AppointmentId = appointment.Id,
             FromStatus = previous,
             ToStatus = request.Status,
@@ -1103,6 +1118,7 @@ public class AppointmentsController(
             dbContext.Notifications.Add(new NotificationRecord
             {
                 Id = Guid.NewGuid(),
+                CompanyId = actor.CompanyId,
                 AppointmentId = appointment.Id,
                 RecipientRole = UserRole.Admin.ToString(),
                 RecipientName = "Admin",
@@ -1125,7 +1141,7 @@ public class AppointmentsController(
         var actor = AuthenticatedActorContextAccessor.From(HttpContext);
         var appointment = await dbContext.Appointments
             .Include(x => x.Technician)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (appointment is null)
         {
@@ -1145,6 +1161,7 @@ public class AppointmentsController(
         var note = new AppointmentNote
         {
             Id = Guid.NewGuid(),
+            CompanyId = actor.CompanyId,
             AppointmentId = appointment.Id,
             AuthorName = actor.ActorName,
             AuthorRole = actor.EffectiveRole.ToString(),

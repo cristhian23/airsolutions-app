@@ -26,6 +26,7 @@ public static class DependencyInjection
             options.BucketName = configuration["SUPABASE_BUCKET_SERVICE_EVIDENCE"] ?? configuration["Supabase:BucketName"];
         });
         services.AddHttpClient<IAppointmentEvidenceStorage, SupabaseAppointmentEvidenceStorage>();
+        services.AddHttpClient<ICompanyLogoStorage, SupabaseAppointmentEvidenceStorage>();
 
         return services;
     }

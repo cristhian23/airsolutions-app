@@ -32,6 +32,9 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AppointmentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ContentType")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -69,6 +72,8 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompanyId");
+
                     b.HasIndex("AppointmentId", "Phase");
 
                     b.ToTable("appointment_evidences", (string)null);
@@ -93,6 +98,9 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -105,13 +113,60 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AppointmentId");
 
+                    b.HasIndex("CompanyId");
+
                     b.ToTable("appointment_notes", (string)null);
+                });
+
+            modelBuilder.Entity("AirSolutions.Domain.Entities.Company", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LogoPath")
+                        .HasMaxLength(1200)
+                        .HasColumnType("character varying(1200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("PrimaryColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<string>("SecondaryColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("companies", (string)null);
                 });
 
             modelBuilder.Entity("AirSolutions.Domain.Entities.Customer", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("MapLink")
@@ -130,6 +185,8 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompanyId", "Name");
+
                     b.ToTable("customers", (string)null);
                 });
 
@@ -140,6 +197,9 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -173,6 +233,8 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompanyId");
+
                     b.ToTable("notifications", (string)null);
                 });
 
@@ -186,6 +248,9 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("CompletionCapturedAt")
                         .HasColumnType("timestamp with time zone");
@@ -271,7 +336,9 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CustomerId");
 
-                    b.HasIndex("TechnicianId", "ScheduledStartHour")
+                    b.HasIndex("TechnicianId");
+
+                    b.HasIndex("CompanyId", "TechnicianId", "ScheduledStartHour")
                         .IsUnique();
 
                     b.ToTable("service_appointments", (string)null);
@@ -298,6 +365,9 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("ChangedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("FromStatus")
                         .IsRequired()
                         .HasColumnType("text");
@@ -318,6 +388,8 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AppointmentId");
 
+                    b.HasIndex("CompanyId");
+
                     b.ToTable("service_status_events", (string)null);
                 });
 
@@ -326,6 +398,17 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<decimal?>("LastKnownLatitude")
                         .HasPrecision(9, 6)
@@ -350,6 +433,8 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompanyId");
+
                     b.ToTable("technicians", (string)null);
                 });
 
@@ -358,6 +443,23 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("AuthVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsCompanyPrimaryAdmin")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("PasswordChangedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
@@ -380,7 +482,7 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TechnicianId");
 
-                    b.HasIndex("Username")
+                    b.HasIndex("CompanyId", "Username")
                         .IsUnique();
 
                     b.ToTable("users", (string)null);
@@ -394,7 +496,15 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AirSolutions.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Appointment");
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("AirSolutions.Domain.Entities.AppointmentNote", b =>
@@ -405,11 +515,47 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AirSolutions.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Appointment");
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("AirSolutions.Domain.Entities.Customer", b =>
+                {
+                    b.HasOne("AirSolutions.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("AirSolutions.Domain.Entities.NotificationRecord", b =>
+                {
+                    b.HasOne("AirSolutions.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("AirSolutions.Domain.Entities.ServiceAppointment", b =>
                 {
+                    b.HasOne("AirSolutions.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("AirSolutions.Domain.Entities.Customer", "Customer")
                         .WithMany()
                         .HasForeignKey("CustomerId")
@@ -421,6 +567,8 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TechnicianId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Company");
 
                     b.Navigation("Customer");
 
@@ -435,15 +583,42 @@ namespace AirSolutions.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AirSolutions.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Appointment");
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("AirSolutions.Domain.Entities.Technician", b =>
+                {
+                    b.HasOne("AirSolutions.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("AirSolutions.Domain.Entities.UserAccount", b =>
                 {
+                    b.HasOne("AirSolutions.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("AirSolutions.Domain.Entities.Technician", "Technician")
                         .WithMany()
                         .HasForeignKey("TechnicianId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Company");
 
                     b.Navigation("Technician");
                 });

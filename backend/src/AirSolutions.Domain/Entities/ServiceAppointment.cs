@@ -5,6 +5,8 @@ namespace AirSolutions.Domain.Entities;
 public class ServiceAppointment
 {
     public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }
+    public Company? Company { get; set; }
     public Guid CustomerId { get; set; }
     public Customer Customer { get; set; } = null!;
     public Guid TechnicianId { get; set; }

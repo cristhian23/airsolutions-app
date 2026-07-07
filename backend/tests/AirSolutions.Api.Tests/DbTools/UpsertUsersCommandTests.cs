@@ -61,11 +61,26 @@ public class UpsertUsersCommandTests
 
         await using var dbContext = new AirSolutionsDbContext(options);
 
+        if (!await dbContext.Companies.AnyAsync())
+        {
+            dbContext.Companies.Add(new Company
+            {
+                Id = Guid.NewGuid(),
+                Name = "AirSolutions",
+                Slug = "airsolutions",
+                IsActive = true,
+                CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await dbContext.SaveChangesAsync();
+        }
+
         if (!await dbContext.Technicians.AnyAsync())
         {
+            var companyId = await dbContext.Companies.Select(x => x.Id).SingleAsync();
             dbContext.Technicians.Add(new Technician
             {
                 Id = Guid.NewGuid(),
+                CompanyId = companyId,
                 Name = "Luis Mena",
                 Phone = "809-555-0101",
             });

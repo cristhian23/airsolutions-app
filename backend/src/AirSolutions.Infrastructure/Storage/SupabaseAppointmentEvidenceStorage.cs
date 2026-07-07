@@ -8,7 +8,7 @@ namespace AirSolutions.Infrastructure.Storage;
 
 public sealed class SupabaseAppointmentEvidenceStorage(
     HttpClient httpClient,
-    IOptions<SupabaseEvidenceStorageOptions> optionsAccessor) : IAppointmentEvidenceStorage
+    IOptions<SupabaseEvidenceStorageOptions> optionsAccessor) : IAppointmentEvidenceStorage, ICompanyLogoStorage
 {
     private readonly HttpClient _httpClient = httpClient;
     private readonly SupabaseEvidenceStorageOptions _options = optionsAccessor.Value;

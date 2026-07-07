@@ -18,7 +18,7 @@ public class NotificationsController(AirSolutionsDbContext dbContext) : Controll
     {
         var actor = AuthenticatedActorContextAccessor.From(HttpContext);
 
-        var query = dbContext.Notifications.AsQueryable();
+        var query = dbContext.Notifications.Where(x => x.CompanyId == actor.CompanyId).AsQueryable();
 
         if (actor.EffectiveRole == UserRole.Technician)
         {
@@ -54,7 +54,7 @@ public class NotificationsController(AirSolutionsDbContext dbContext) : Controll
     public async Task<IActionResult> MarkAsRead(Guid id, CancellationToken cancellationToken)
     {
         var actor = AuthenticatedActorContextAccessor.From(HttpContext);
-        var notification = await dbContext.Notifications.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var notification = await dbContext.Notifications.FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == actor.CompanyId, cancellationToken);
 
         if (notification is null)
         {

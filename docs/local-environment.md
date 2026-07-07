@@ -32,6 +32,15 @@ If you want to test the service-evidence photo flow against Supabase Storage fro
 
 These values should not be committed. They are only needed when you want real evidence uploads, signed-image viewing, or evidence deletion to hit Supabase from local development.
 
+### Local platform admin integration
+
+If you want the owner-only `/admin` flow to work from local `dotnet run`, also set these backend environment variables:
+
+- `PlatformAdmin__Username=owner`
+- `PlatformAdmin__Password=<local-only secret>`
+
+Keep them only in your ignored local `infra/.env` or your shell environment. Do not commit them.
+
 ## Frontend
 
 Create `frontend/airsolutions-web/.env.local` from `frontend/airsolutions-web/.env.example` and set:
@@ -55,11 +64,11 @@ Recommended local dev flow:
 3. The script will:
    - start PostgreSQL with `infra/.env`
    - build `ConnectionStrings__AirSolutionsDb` for the backend process
-   - forward `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET_SERVICE_EVIDENCE` to the backend when they exist in `infra/.env` or the current shell environment
+   - forward `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET_SERVICE_EVIDENCE`, `PlatformAdmin__Username`, and `PlatformAdmin__Password` to the backend when they exist in `infra/.env` or the current shell environment
    - enable development seeding
    - start the frontend dev server
 
-If you want the new evidence flow to work end-to-end in local development, add the Supabase variables to your local `infra/.env` or set them in the shell before `dotnet run`.
+If you want the new evidence flow, company logo upload, and `/admin` flow to work end-to-end in local development, add the Supabase and platform-admin variables to your local `infra/.env` or set them in the shell before `dotnet run`.
 
 If you only want the backend, you can run this from `backend/src/AirSolutions.Api` after PostgreSQL is up:
 

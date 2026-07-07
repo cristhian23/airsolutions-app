@@ -19,6 +19,8 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
             "ConnectionStrings__AirSolutionsDb",
             "Host=localhost;Port=5432;Database=airsolutions-tests;Username=test;Password=test");
         Environment.SetEnvironmentVariable("SeedData__Enabled", "true");
+        Environment.SetEnvironmentVariable("AIRSOLUTIONS_PLATFORM_ADMIN_USERNAME", "platform-owner");
+        Environment.SetEnvironmentVariable("AIRSOLUTIONS_PLATFORM_ADMIN_PASSWORD", "platform-secret");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -30,8 +32,10 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IDbContextOptionsConfiguration<AirSolutionsDbContext>>();
             services.RemoveAll<AirSolutionsDbContext>();
             services.RemoveAll<IAppointmentEvidenceStorage>();
+            services.RemoveAll<ICompanyLogoStorage>();
             services.AddDbContext<AirSolutionsDbContext>(options => options.UseInMemoryDatabase(_databaseName));
             services.AddSingleton<IAppointmentEvidenceStorage, FakeAppointmentEvidenceStorage>();
+            services.AddSingleton<ICompanyLogoStorage, FakeAppointmentEvidenceStorage>();
 
             using var serviceProvider = services.BuildServiceProvider();
             using var scope = serviceProvider.CreateScope();

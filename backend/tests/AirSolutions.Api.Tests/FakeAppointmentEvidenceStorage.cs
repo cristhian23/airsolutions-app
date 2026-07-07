@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 
 namespace AirSolutions.Api.Tests;
 
-internal sealed class FakeAppointmentEvidenceStorage : IAppointmentEvidenceStorage
+internal sealed class FakeAppointmentEvidenceStorage : IAppointmentEvidenceStorage, ICompanyLogoStorage
 {
     private readonly ConcurrentDictionary<string, byte[]> _objects = new(StringComparer.OrdinalIgnoreCase);
 

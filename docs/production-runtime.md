@@ -37,9 +37,13 @@ The API requires these Railway environment variables:
 
 - `ASPNETCORE_ENVIRONMENT=Production`
 - `ConnectionStrings__AirSolutionsDb=<Railway PostgreSQL connection string>`
+- `PlatformAdmin__Username=<owner username>`
+- `PlatformAdmin__Password=<owner password>`
 - `SUPABASE_URL=https://your-project.supabase.co`
 - `SUPABASE_SERVICE_ROLE_KEY=<server-only secret>`
 - `SUPABASE_BUCKET_SERVICE_EVIDENCE=service-evidence`
+
+Do not commit any of those values to the repo. Set them directly in Railway.
 
 Optional if you need direct cross-origin access outside the Vercel rewrite path:
 
@@ -56,6 +60,8 @@ Optional if you need direct cross-origin access outside the Vercel rewrite path:
 ## Evidence storage runtime contract
 
 Service evidence images are stored in a **private Supabase Storage bucket** and the backend is the only component that talks to Supabase directly.
+
+The current backend storage adapter also uses those same backend-only Supabase credentials for company logo upload, so Vercel does not need any Supabase secret for branding uploads either.
 
 - Bucket name: `service-evidence`
 - Object paths:

@@ -32,14 +32,15 @@ public class ApiHardeningTests : IClassFixture<TestApplicationFactory>
     public async Task Login_endpoint_is_rate_limited()
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.Add("X-Test-RateLimit-Key", Guid.NewGuid().ToString("N"));
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            var response = await client.PostAsJsonAsync("/api/auth/login", new { username = "admin", password = "wrong-password" });
+            var response = await client.PostAsJsonAsync("/api/auth/login", new { companySlug = "airsolutions", username = "admin", password = "wrong-password" });
             response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         }
 
-        var rejectedResponse = await client.PostAsJsonAsync("/api/auth/login", new { username = "admin", password = "wrong-password" });
+        var rejectedResponse = await client.PostAsJsonAsync("/api/auth/login", new { companySlug = "airsolutions", username = "admin", password = "wrong-password" });
         var rejectedBody = await rejectedResponse.Content.ReadAsStringAsync();
 
         rejectedResponse.StatusCode.Should().Be(HttpStatusCode.TooManyRequests, rejectedBody);
