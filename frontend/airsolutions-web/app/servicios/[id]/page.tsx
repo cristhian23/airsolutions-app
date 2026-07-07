@@ -619,6 +619,7 @@ export default function AppointmentDetailPage() {
                   <div className="as-panel px-4 py-4">
                     <p className="text-sm font-semibold text-slate-900">Firma del cliente</p>
                     <div className="mt-3 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={detail.completion.signatureDataUrl} alt="Firma del cliente" className="h-44 w-full object-contain p-3" />
                     </div>
                   </div>

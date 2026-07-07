@@ -45,10 +45,6 @@ function getLabelByValue(options: SearchOption[], value: string): string {
   return options.find((option) => option.value === value)?.label ?? "";
 }
 
-function collectSelectedValues(event: React.ChangeEvent<HTMLSelectElement>): AppointmentFormInput["serviceTypes"] {
-  return Array.from(event.target.selectedOptions, (option) => option.value as AppointmentFormInput["serviceTypes"][number]);
-}
-
 function getCustomerMapLink(customers: Customer[], customerId: string): string {
   return customers.find((customer) => customer.id === customerId)?.mapLink ?? "";
 }

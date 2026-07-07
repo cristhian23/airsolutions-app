@@ -49,6 +49,7 @@ function EvidenceGroup({
         {items.map((item) => (
           <article key={item.id} className="as-panel overflow-hidden p-3">
             <a href={item.fileUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-[1rem] bg-slate-200">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={item.fileUrl} alt={`Evidencia ${title.toLowerCase()}`} className="h-52 w-full object-cover" loading="lazy" />
             </a>
             <div className="mt-3 flex flex-wrap items-start justify-between gap-2 text-sm">

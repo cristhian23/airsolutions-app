@@ -51,6 +51,20 @@ function toDraft(value: AppointmentCompletion | null): AppointmentCompletionDraf
   };
 }
 
+function getDraftResetKey(value: AppointmentCompletion | null): string {
+  if (!value) {
+    return "empty";
+  }
+
+  return JSON.stringify([
+    value.receiverRelationship,
+    value.receiverName,
+    value.signatureDataUrl,
+    value.withoutSignatureReason,
+    value.withoutSignatureDetail ?? "",
+  ]);
+}
+
 function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
   if (!container) {
     return [];
@@ -72,15 +86,40 @@ export function AppointmentCompletionSheet({
   onClose,
   onSubmit,
 }: AppointmentCompletionSheetProps) {
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <AppointmentCompletionSheetDialog
+      key={getDraftResetKey(initialValue)}
+      customerName={customerName}
+      submitting={submitting}
+      error={error}
+      initialValue={initialValue}
+      onClose={onClose}
+      onSubmit={onSubmit}
+    />
+  );
+}
+
+function AppointmentCompletionSheetDialog({
+  customerName,
+  submitting,
+  error,
+  initialValue,
+  onClose,
+  onSubmit,
+}: Omit<AppointmentCompletionSheetProps, "open">) {
   const dialogTitleId = useId();
   const dialogDescriptionId = useId();
   const errorSummaryId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
-  const [draft, setDraft] = useState<AppointmentCompletionDraft>(emptyDraft);
+  const [draft, setDraft] = useState<AppointmentCompletionDraft>(() => toDraft(initialValue));
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
-  const [hasSignature, setHasSignature] = useState(false);
+  const [hasSignature, setHasSignature] = useState(() => Boolean(initialValue?.signatureDataUrl));
   const [isDrawing, setIsDrawing] = useState(false);
 
   const errors = useMemo(() => {
@@ -99,14 +138,7 @@ export function AppointmentCompletionSheet({
   );
 
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-
     previousActiveElementRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setDraft(toDraft(initialValue));
-    setAttemptedSubmit(false);
-    setHasSignature(Boolean(initialValue?.signatureDataUrl));
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -152,13 +184,9 @@ export function AppointmentCompletionSheet({
       document.body.style.overflow = previousOverflow;
       previousActiveElementRef.current?.focus();
     };
-  }, [initialValue, onClose, open, submitting]);
+  }, [onClose, submitting]);
 
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-
     const canvas = canvasRef.current;
     if (!canvas) {
       return;
@@ -189,11 +217,7 @@ export function AppointmentCompletionSheet({
       };
       image.src = initialValue.signatureDataUrl;
     }
-  }, [initialValue, open]);
-
-  if (!open) {
-    return null;
-  }
+  }, [initialValue]);
 
   function getPoint(event: React.PointerEvent<HTMLCanvasElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();

@@ -2,7 +2,14 @@ export type UserRole = "Admin" | "Technician";
 
 export interface AuthMe {
   userId: string;
+  companyId: string;
+  companyName: string;
+  companySlug: string;
+  companyLogoUrl: string | null;
+  companyPrimaryColor: string | null;
+  companySecondaryColor: string | null;
   username: string;
+  isCompanyPrimaryAdmin: boolean;
   actualRole: UserRole;
   effectiveRole: UserRole;
   technicianId: string | null;
@@ -141,6 +148,74 @@ export interface CustomerFormInput {
   name: string;
   phone: string;
   mapLink: string;
+}
+
+export interface CompanyUser {
+  userId: string;
+  username: string;
+  isActive: boolean;
+  isCompanyPrimaryAdmin: boolean;
+  role: UserRole;
+  technicianId: string | null;
+  technicianName: string | null;
+  technicianPhone: string | null;
+}
+
+export interface CompanyUserFormInput {
+  role: UserRole;
+  username: string;
+  password: string;
+  technicianName: string;
+  technicianPhone: string;
+}
+
+export interface CompanyUserUpdateInput {
+  username: string;
+  technicianName: string;
+  technicianPhone: string;
+}
+
+export interface PlatformAdminMe {
+  username: string;
+}
+
+export interface PlatformCompany {
+  companyId: string;
+  name: string;
+  slug: string;
+  logoUrl: string | null;
+  primaryColor: string | null;
+  secondaryColor: string | null;
+  isActive: boolean;
+  createdAt: string;
+  firstAdminUsername: string | null;
+}
+
+export interface PlatformCompanyAdmin {
+  userId: string;
+  username: string;
+  isActive: boolean;
+  isCompanyPrimaryAdmin: boolean;
+}
+
+export interface PlatformCompanyFormInput {
+  companyName: string;
+  companySlug: string;
+  isActive: boolean;
+  adminUsername: string;
+  adminPassword: string;
+}
+
+export interface PlatformCompanyUpdateInput {
+  companyName: string;
+  companySlug: string;
+  primaryColor: string;
+  secondaryColor: string;
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
 }
 
 export interface AppointmentFormInput {

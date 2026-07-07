@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 import { ApiError } from "@/lib/api";
 
+const lastCompanySlugStorageKey = "airsolutions:last-company-slug";
+
 export default function LoginPage() {
   const router = useRouter();
   const { me, isLoading, login } = useAuth();
+  const [companySlug, setCompanySlug] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -19,13 +22,37 @@ export default function LoginPage() {
     }
   }, [isLoading, me, router]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const savedSlug = window.localStorage.getItem(lastCompanySlugStorageKey)?.trim() ?? "";
+    if (!savedSlug) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setCompanySlug(savedSlug);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, []);
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
-      await login(username.trim(), password);
+      const authMe = await login(companySlug.trim(), username.trim(), password);
+
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(lastCompanySlugStorageKey, authMe.companySlug);
+      }
+
       router.replace("/");
     } catch (caught) {
       setError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo iniciar sesión.");
@@ -44,6 +71,12 @@ export default function LoginPage() {
 
           <form className="mt-6 space-y-4" onSubmit={(event) => void handleSubmit(event)}>
             <label className="form-control w-full">
+              <span className="label-text mb-1 text-sm font-medium text-slate-600">Empresa</span>
+              <input className="input input-bordered w-full" value={companySlug} onChange={(event) => setCompanySlug(event.target.value)} placeholder="tu-empresa" autoCapitalize="none" autoCorrect="off" />
+              <span className="label-text mt-1 text-xs text-slate-500">Usaremos aquí el último slug exitoso que hayas usado en este dispositivo.</span>
+            </label>
+
+            <label className="form-control w-full">
               <span className="label-text mb-1 text-sm font-medium text-slate-600">Usuario</span>
               <input className="input input-bordered w-full" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="user o tecnico" />
             </label>
@@ -55,7 +88,7 @@ export default function LoginPage() {
 
             {error ? <div className="alert alert-error text-sm">{error}</div> : null}
 
-            <button type="submit" className="btn btn-primary w-full" disabled={submitting || !username.trim() || !password}>
+            <button type="submit" className="btn btn-primary w-full" disabled={submitting || !companySlug.trim() || !username.trim() || !password}>
               {submitting ? "Entrando..." : "Entrar"}
             </button>
           </form>

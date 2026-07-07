@@ -2,13 +2,14 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, getMe, login as loginRequest, logout as logoutRequest, startViewAsTechnician, stopViewAsTechnician, updateMyTechnicianLocation } from "@/lib/api";
+import { applyCompanyBranding, getBrandingFromAuth } from "@/lib/company-branding";
 import { getTechnicianLocationIfAlreadyGranted } from "@/lib/technician-location";
 import type { AuthMe } from "@/lib/types";
 
 interface AuthContextValue {
   me: AuthMe | null;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<AuthMe>;
+  login: (companySlug: string, username: string, password: string) => Promise<AuthMe>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<AuthMe | null>;
   viewAsTechnician: (technicianId: string) => Promise<AuthMe>;
@@ -61,12 +62,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshMe]);
 
+  useEffect(() => {
+    applyCompanyBranding(getBrandingFromAuth(me));
+  }, [me]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       me,
       isLoading,
-      login: async (username, password) => {
-        const authMe = await loginRequest(username, password);
+      login: async (companySlug, username, password) => {
+        const authMe = await loginRequest(companySlug, username, password);
         setMe(authMe);
         return authMe;
       },

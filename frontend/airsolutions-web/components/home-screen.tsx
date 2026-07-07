@@ -6,12 +6,15 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
 import { AppointmentFormSheet } from "@/components/appointment-form-sheet";
+import { CompanyUserFormSheet } from "@/components/company-user-form-sheet";
 import { CustomerFormSheet } from "@/components/customer-form-sheet";
+import { PasswordChangeSheet } from "@/components/password-change-sheet";
 import { TechnicianLocationsSheet } from "@/components/technician-locations-sheet";
+import { AdminDrawer } from "@/components/admin-drawer";
 import { ServiceCard } from "@/components/service-card";
-import { createAppointment, createCustomer, getAppointments, getCustomers, getTechnicians, updateAppointment, updateCustomer, ApiError } from "@/lib/api";
+import { changeMyPassword, createAppointment, createCompanyUser, createCustomer, getAppointments, getCompanyUsers, getCustomers, getTechnicians, resetCompanyUserPassword, setCompanyUserStatus, updateAppointment, updateCompanyUser, updateCustomer, ApiError } from "@/lib/api";
 import { formatAppointmentStatus, statuses } from "@/lib/appointment-utils";
-import type { Appointment, AppointmentFormInput, Customer, CustomerFormInput, Technician } from "@/lib/types";
+import type { Appointment, AppointmentFormInput, CompanyUser, CompanyUserFormInput, CompanyUserUpdateInput, Customer, CustomerFormInput, Technician } from "@/lib/types";
 
 type CalendarView = "day" | "week" | "month";
 type StatusFilter = "all" | Appointment["status"];
@@ -100,7 +103,7 @@ function isSameDate(left: Date, right: Date) {
 
 export function HomeScreen() {
   const router = useRouter();
-  const { me, isLoading: authLoading, logout, viewAsTechnician, clearViewAsTechnician } = useAuth();
+  const { me, isLoading: authLoading, logout, refreshMe } = useAuth();
   const [today] = useState(() => new Date());
   const [currentTimestamp] = useState(() => Date.now());
   const [view, setView] = useState<CalendarView>("day");
@@ -108,22 +111,29 @@ export function HomeScreen() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [companyUsers, setCompanyUsers] = useState<CompanyUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Appointment | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [switchingView, setSwitchingView] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [customerFormOpen, setCustomerFormOpen] = useState(false);
   const [technicianLocationsOpen, setTechnicianLocationsOpen] = useState(false);
+  const [companyUserFormOpen, setCompanyUserFormOpen] = useState(false);
+  const [passwordSheetOpen, setPasswordSheetOpen] = useState(false);
   const [customerSubmitting, setCustomerSubmitting] = useState(false);
   const [customerError, setCustomerError] = useState<string | null>(null);
+  const [companyUserSubmitting, setCompanyUserSubmitting] = useState(false);
+  const [companyUserError, setCompanyUserError] = useState<string | null>(null);
+  const [passwordSubmitting, setPasswordSubmitting] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const PAGE_SIZE = 5;
+  const [currentPage, setCurrentPage] = useState(1);
 
   const range = useMemo(() => getRangeFromAnchor(view, anchorDate), [anchorDate, view]);
   const canManageAppointments = me?.effectiveRole === "Admin";
-  const canViewAsTechnician = me?.actualRole === "Admin";
   const activeRole = me?.effectiveRole;
   const sortedAppointments = useMemo(
     () => [...appointments].sort((left, right) => getScheduledTimeValue(left.scheduledStart) - getScheduledTimeValue(right.scheduledStart)),
@@ -134,6 +144,17 @@ export function HomeScreen() {
     [sortedAppointments, statusFilter],
   );
   const rangeLabel = useMemo(() => formatRangeLabel(view, anchorDate), [anchorDate, view]);
+  const totalPages = Math.max(1, Math.ceil(filteredAppointments.length / PAGE_SIZE));
+  const paginatedAppointments = useMemo(() => {
+    const startIndex = (currentPage - 1) * PAGE_SIZE;
+    return filteredAppointments.slice(startIndex, startIndex + PAGE_SIZE);
+  }, [currentPage, filteredAppointments]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   useEffect(() => {
     if (!authLoading && !me) {
@@ -153,19 +174,21 @@ export function HomeScreen() {
       setError(null);
 
       try {
-        const requests: [Promise<Appointment[]>, Promise<Technician[]>, Promise<Customer[]>] = [
+        const requests: [Promise<Appointment[]>, Promise<Technician[]>, Promise<Customer[]>, Promise<CompanyUser[]>] = [
           getAppointments(range.from, range.to),
-          canViewAsTechnician ? getTechnicians() : Promise.resolve([]),
+          canManageAppointments ? getTechnicians() : Promise.resolve([]),
           canManageAppointments ? getCustomers() : Promise.resolve([]),
+          canManageAppointments ? getCompanyUsers() : Promise.resolve([]),
         ];
 
-        const [appointmentsData, techniciansData, customersData] = await Promise.all(requests);
+        const [appointmentsData, techniciansData, customersData, companyUsersData] = await Promise.all(requests);
 
         if (!active) return;
 
         setAppointments(appointmentsData);
         setTechnicians(techniciansData);
         setCustomers(customersData);
+        setCompanyUsers(companyUsersData);
       } catch (caught) {
         if (!active) return;
         if (caught instanceof ApiError && caught.status === 401) {
@@ -185,18 +208,20 @@ export function HomeScreen() {
     return () => {
       active = false;
     };
-  }, [canManageAppointments, canViewAsTechnician, me, range.from, range.to, router]);
+  }, [canManageAppointments, me, range.from, range.to, router]);
 
   async function loadAll() {
-    const [appointmentsData, techniciansData, customersData] = await Promise.all([
+    const [appointmentsData, techniciansData, customersData, companyUsersData] = await Promise.all([
       getAppointments(range.from, range.to),
-      canViewAsTechnician ? getTechnicians() : Promise.resolve([]),
+      canManageAppointments ? getTechnicians() : Promise.resolve([]),
       canManageAppointments ? getCustomers() : Promise.resolve([]),
+      canManageAppointments ? getCompanyUsers() : Promise.resolve([]),
     ]);
 
     setAppointments(appointmentsData);
     setTechnicians(techniciansData);
     setCustomers(customersData);
+    setCompanyUsers(companyUsersData);
   }
 
   async function handleSubmit(input: AppointmentFormInput) {
@@ -269,20 +294,101 @@ export function HomeScreen() {
     router.replace("/login");
   }
 
-  async function handleViewAsChange(technicianId: string) {
-    setSwitchingView(true);
-    setError(null);
+  async function handleCreateCompanyUser(input: CompanyUserFormInput) {
+    setCompanyUserSubmitting(true);
+    setCompanyUserError(null);
 
     try {
-      if (!technicianId) {
-        await clearViewAsTechnician();
-      } else {
-        await viewAsTechnician(technicianId);
-      }
+      await createCompanyUser(input);
+      await loadAll();
+      setCompanyUserFormOpen(false);
     } catch (caught) {
-      setError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo cambiar la vista.");
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setCompanyUserError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo crear el usuario.");
     } finally {
-      setSwitchingView(false);
+      setCompanyUserSubmitting(false);
+    }
+  }
+
+  async function handleResetCompanyUserPassword(userId: string, newPassword: string) {
+    setCompanyUserSubmitting(true);
+    setCompanyUserError(null);
+
+    try {
+      await resetCompanyUserPassword(userId, newPassword);
+      await loadAll();
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setCompanyUserError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo resetear la clave.");
+    } finally {
+      setCompanyUserSubmitting(false);
+    }
+  }
+
+  async function handleUpdateCompanyUser(userId: string, input: CompanyUserUpdateInput) {
+    setCompanyUserSubmitting(true);
+    setCompanyUserError(null);
+
+    try {
+      await updateCompanyUser(userId, input);
+      await loadAll();
+      setCompanyUserFormOpen(false);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setCompanyUserError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo actualizar el usuario.");
+    } finally {
+      setCompanyUserSubmitting(false);
+    }
+  }
+
+  async function handleSetCompanyUserStatus(userId: string, isActive: boolean) {
+    setCompanyUserSubmitting(true);
+    setCompanyUserError(null);
+
+    try {
+      await setCompanyUserStatus(userId, isActive);
+      await loadAll();
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setCompanyUserError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo actualizar el usuario.");
+    } finally {
+      setCompanyUserSubmitting(false);
+    }
+  }
+
+  async function handleChangePassword(input: { currentPassword: string; newPassword: string }) {
+    setPasswordSubmitting(true);
+    setPasswordError(null);
+
+    try {
+      await changeMyPassword(input);
+      await refreshMe();
+      setPasswordSheetOpen(false);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      setPasswordError(caught instanceof ApiError || caught instanceof Error ? caught.message : "No se pudo cambiar la clave.");
+    } finally {
+      setPasswordSubmitting(false);
     }
   }
 
@@ -299,80 +405,20 @@ export function HomeScreen() {
     <AppShell
       title={activeRole === "Admin" ? "Agenda operativa" : "Mi día"}
       subtitle={activeRole === "Admin" ? "Planifica, reasigna y controla conflictos." : "Revisa tus servicios y completa avances."}
+      drawerContent={({ closeDrawer }) => (
+        <AdminDrawer
+          me={me}
+          technicians={technicians}
+          onOpenAppointmentForm={() => { setEditing(null); setFormOpen(true); setFormError(null); }}
+          onOpenCustomerForm={() => { setCustomerFormOpen(true); setCustomerError(null); }}
+          onOpenCompanyUserForm={() => { setCompanyUserFormOpen(true); setCompanyUserError(null); }}
+          onOpenTechnicianLocations={() => setTechnicianLocationsOpen(true)}
+          onChangePassword={() => { setPasswordSheetOpen(true); setPasswordError(null); }}
+          onLogout={() => void handleLogout()}
+          onNavigate={closeDrawer}
+        />
+      )}
     >
-      <section className="as-card p-4">
-        <div className="grid gap-3">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="as-eyebrow">Sesión activa</p>
-              <p className="mt-1 text-sm text-slate-600">
-                {me.username} · {me.actualRole === "Admin" ? "Administrador" : me.technicianName ?? "Técnico"}
-              </p>
-            </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleLogout()}>
-              Salir
-            </button>
-          </div>
-
-          {canViewAsTechnician ? (
-            <label className="form-control w-full">
-              <span className="label-text mb-1 text-sm font-medium text-slate-600">Ver como</span>
-              <select
-                className="select select-bordered w-full"
-                disabled={switchingView}
-                value={me.isViewingAsTechnician ? me.technicianId ?? "" : ""}
-                onChange={(event) => void handleViewAsChange(event.target.value)}
-              >
-                <option value="">Administrador</option>
-                {technicians.map((technician) => (
-                  <option key={technician.id} value={technician.id}>
-                    {technician.name}
-                  </option>
-                ))}
-              </select>
-              {me.isViewingAsTechnician ? (
-                <span className="label-text mt-1 text-xs text-primary">Ahora estás viendo la app como técnico.</span>
-              ) : null}
-            </label>
-          ) : (
-            <div className="as-panel px-4 py-3 text-sm text-slate-600">
-              Vista técnica activa para {me.technicianName ?? me.username}.
-            </div>
-          )}
-
-          {canManageAppointments ? (
-            <div className="as-panel px-4 py-4">
-              <div className="flex flex-col gap-3">
-                <div>
-                  <p className="as-eyebrow">Herramientas admin</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="btn btn-primary btn-sm flex-1 min-w-36" onClick={() => { setEditing(null); setFormOpen(true); setFormError(null); }}>
-                    Nuevo servicio
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm flex-1 min-w-36"
-                    onClick={() => {
-                      setCustomerFormOpen(true);
-                      setCustomerError(null);
-                    }}
-                  >
-                    Clientes
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm flex-1 min-w-36"
-                    onClick={() => setTechnicianLocationsOpen(true)}
-                  >
-                    Ubicaciones de técnicos
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </section>
 
       <section className="as-card p-4">
         <div className="flex flex-col gap-4">
@@ -388,19 +434,49 @@ export function HomeScreen() {
           <div className="flex items-center justify-between gap-2">
             <div className="join">
               {(["day", "week", "month"] as const).map((value) => (
-                <button key={value} type="button" className={`btn join-item btn-sm ${view === value ? "btn-primary" : "btn-ghost"}`} onClick={() => setView(value)}>
+                <button
+                  key={value}
+                  type="button"
+                  className={`btn join-item btn-sm ${view === value ? "btn-primary" : "btn-ghost"}`}
+                    onClick={() => {
+                      setView(value);
+                      setCurrentPage(1);
+                    }}
+                >
                   {value === "day" ? "Hoy" : value === "week" ? "Semana" : "Mes"}
                 </button>
               ))}
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnchorDate((current) => shiftAnchorDate(current, view, "prev"))}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setAnchorDate((current) => shiftAnchorDate(current, view, "prev"));
+                  setCurrentPage(1);
+                }}
+              >
                 ←
               </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnchorDate(new Date())} disabled={isCurrentRange}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setAnchorDate(new Date());
+                  setCurrentPage(1);
+                }}
+                disabled={isCurrentRange}
+              >
                 Hoy
               </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnchorDate((current) => shiftAnchorDate(current, view, "next"))}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setAnchorDate((current) => shiftAnchorDate(current, view, "next"));
+                  setCurrentPage(1);
+                }}
+              >
                 →
               </button>
             </div>
@@ -445,8 +521,11 @@ export function HomeScreen() {
               <select
                 className="select select-bordered flex-1"
                 value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
-              >
+                  onChange={(event) => {
+                    setStatusFilter(event.target.value as StatusFilter);
+                    setCurrentPage(1);
+                  }}
+                >
                 <option value="all">Todos</option>
                 {statuses.map((status) => (
                   <option key={status} value={status}>
@@ -475,13 +554,13 @@ export function HomeScreen() {
 
           {!isLoading && !error && filteredAppointments.length > 0 ? (
             <div className="divide-y-0">
-              {filteredAppointments.map((appointment, index) => (
+              {paginatedAppointments.map((appointment, index) => (
                 <ServiceCard
                   key={appointment.id}
                   appointment={appointment}
                   href={`/servicios/${appointment.id}`}
                   grouped
-                  isLast={index === filteredAppointments.length - 1}
+                  isLast={index === paginatedAppointments.length - 1}
                   onEdit={
                     canManageAppointments
                       ? () => {
@@ -493,6 +572,30 @@ export function HomeScreen() {
                   }
                 />
               ))}
+            </div>
+          ) : null}
+
+          {!isLoading && !error && filteredAppointments.length > PAGE_SIZE ? (
+            <div className="flex items-center justify-between gap-3 pt-3">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm flex-1"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              >
+                Anterior
+              </button>
+              <p className="text-xs font-medium text-slate-500">
+                Página {currentPage} de {totalPages}
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm flex-1"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+              >
+                Siguiente
+              </button>
             </div>
           ) : null}
         </div>
@@ -531,6 +634,37 @@ export function HomeScreen() {
           onUpdate={handleUpdateCustomer}
         />
       ) : null}
+
+      {canManageAppointments ? (
+        <CompanyUserFormSheet
+          key={companyUserFormOpen ? "company-user-sheet-open" : "company-user-sheet-closed"}
+          open={companyUserFormOpen}
+          users={companyUsers}
+          currentUserId={me.userId}
+          currentUserIsPrimaryAdmin={me.isCompanyPrimaryAdmin}
+          submitting={companyUserSubmitting}
+          error={companyUserError}
+          onClose={() => {
+            setCompanyUserFormOpen(false);
+            setCompanyUserError(null);
+          }}
+          onCreate={handleCreateCompanyUser}
+          onUpdate={handleUpdateCompanyUser}
+          onResetPassword={handleResetCompanyUserPassword}
+          onSetUserStatus={handleSetCompanyUserStatus}
+        />
+      ) : null}
+
+      <PasswordChangeSheet
+        open={passwordSheetOpen}
+        submitting={passwordSubmitting}
+        error={passwordError}
+        onClose={() => {
+          setPasswordSheetOpen(false);
+          setPasswordError(null);
+        }}
+        onSubmit={handleChangePassword}
+      />
 
       {canManageAppointments ? (
         <TechnicianLocationsSheet
