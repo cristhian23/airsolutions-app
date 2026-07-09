@@ -910,8 +910,8 @@ public class AppointmentsController(
     }
 
     [HttpPost("appointments/{id:guid}/evidences")]
-    [RequestFormLimits(MultipartBodyLengthLimit = 4_500_000)]
-    [RequestSizeLimit(4_500_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 9_000_000)]
+    [RequestSizeLimit(9_000_000)]
     public async Task<ActionResult<AppointmentEvidenceSummaryResponse>> UploadEvidence(
         Guid id,
         [FromForm] string phase,
@@ -976,7 +976,7 @@ public class AppointmentsController(
 
             if (file.Length > AppointmentEvidencePolicy.MaxFileSizeBytes)
             {
-                return BadRequest(new { message = "Cada imagen debe pesar 2 MB o menos." });
+                return BadRequest(new { message = "Cada imagen debe pesar 4 MB o menos." });
             }
 
             if (!string.Equals(file.ContentType, "image/webp", StringComparison.OrdinalIgnoreCase))
