@@ -2,13 +2,13 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "AirSolutions App",
-    short_name: "AirSolutions",
-    description: "Agenda móvil para servicios técnicos de climatización.",
+    name: "Ruteo",
+    short_name: "Ruteo",
+    description: "Agenda móvil para coordinar y dar seguimiento a servicios técnicos.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f3f7fb",
-    theme_color: "#1553a0",
+    background_color: "#F6FAFD",
+    theme_color: "#08213D",
     icons: [
       {
         src: "/pwa/favicon.png",

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 import { ApiError } from "@/lib/api";
 
-const lastCompanySlugStorageKey = "airsolutions:last-company-slug";
+const lastCompanySlugStorageKey = "ruteo:last-company-slug";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -65,7 +65,7 @@ export default function LoginPage() {
     <div className="app-surface min-h-screen">
       <div className="mx-auto flex min-h-screen w-full max-w-md items-center px-4 py-10">
         <section className="w-full rounded-[2rem] border border-white/70 bg-white/95 p-6 shadow-xl backdrop-blur">
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-primary">AirSolutions</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-primary">Ruteo</p>
           <h1 className="mt-3 text-3xl font-bold text-slate-900">Iniciar sesión</h1>
           <p className="mt-2 text-sm text-slate-500">Accede a tu agenda y mantén sincronizado el trabajo técnico desde tu teléfono.</p>
 

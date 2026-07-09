@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  applicationName: "AirSolutions",
-  title: "AirSolutions App",
-  description: "Agenda móvil para servicios técnicos de aires acondicionados.",
+  applicationName: "Ruteo",
+  title: "Ruteo",
+  description: "Agenda móvil para coordinar y dar seguimiento a servicios técnicos.",
   icons: {
     icon: [
       { url: "/pwa/favicon.png", sizes: "48x48", type: "image/png" },
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "AirSolutions",
+    title: "Ruteo",
   },
   formatDetection: {
     telephone: false,
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport = {
-  themeColor: "#1553a0",
+  themeColor: "#08213D",
 };
 
 export default function RootLayout({
