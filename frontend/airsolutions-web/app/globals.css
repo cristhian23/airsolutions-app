@@ -2,14 +2,14 @@
 @plugin "daisyui";
 
 :root {
-  --background: #f3f7fb;
-  --foreground: #0f172a;
+  --background: #f6fafd;
+  --foreground: #334155;
   --card: #ffffff;
-  --muted: #5b6b82;
-  --primary: #1553a0;
-  --secondary: #5a9fd6;
-  --primary-rgb: 21 83 160;
-  --secondary-rgb: 90 159 214;
+  --muted: #64748b;
+  --primary: #08213d;
+  --secondary: #12b8b2;
+  --primary-rgb: 8 33 61;
+  --secondary-rgb: 18 184 178;
 }
 
 @theme inline {
@@ -50,12 +50,12 @@ body {
 
   .as-panel {
     border: 1px solid rgba(203, 213, 225, 0.64);
-    background: #f8fafc;
+    background: #f6fafd;
     border-radius: 1.25rem;
   }
 
   .as-eyebrow {
-    color: #5b6b82;
+    color: #64748b;
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.16em;
@@ -89,7 +89,7 @@ body {
 .select,
 .textarea {
   background-color: #ffffff;
-  color: #0f172a;
+  color: #334155;
   border-color: #cbd5e1;
 }
 
@@ -111,7 +111,7 @@ a {
 
 .app-surface {
   background:
-    radial-gradient(circle at top left, rgb(var(--primary-rgb) / 0.1), transparent 35%),
-    radial-gradient(circle at top right, rgb(var(--secondary-rgb) / 0.16), transparent 28%),
+    radial-gradient(circle at top left, rgb(var(--primary-rgb) / 0.12), transparent 35%),
+    radial-gradient(circle at top right, rgb(var(--secondary-rgb) / 0.18), transparent 28%),
     var(--background);
 }

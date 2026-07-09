@@ -1,7 +1,7 @@
 import type { AuthMe, PlatformCompany } from "@/lib/types";
 
-export const DEFAULT_PRIMARY_COLOR = "#1553a0";
-export const DEFAULT_SECONDARY_COLOR = "#5a9fd6";
+export const DEFAULT_PRIMARY_COLOR = "#08213D";
+export const DEFAULT_SECONDARY_COLOR = "#12B8B2";
 
 export interface CompanyBranding {
   logoUrl: string | null;
