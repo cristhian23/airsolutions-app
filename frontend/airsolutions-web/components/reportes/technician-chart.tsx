@@ -8,7 +8,7 @@ interface TechnicianChartProps {
   appointments: Appointment[];
 }
 
-const CHART_COLORS = ["#1553a0", "#5a9fd6", "#f59e0b", "#8b5cf6", "#22c55e", "#ef4444", "#ec4899"];
+const CHART_COLORS = ["#08213D", "#12B8B2", "#087F92", "#50E0D5", "#0F766E", "#334155", "#64748B"];
 
 export function TechnicianChart({ appointments }: TechnicianChartProps) {
   const data = useMemo(() => {
@@ -57,8 +57,8 @@ export function TechnicianChart({ appointments }: TechnicianChartProps) {
               boxShadow: "0 4px 12px rgba(0,0,0,0.06)",
             }}
           />
-          <Bar dataKey="total" name="Servicios" fill="#1553a0" radius={[0, 6, 6, 0]} maxBarSize={20} />
-          <Bar dataKey="completados" name="Completados" fill="#22c55e" radius={[0, 6, 6, 0]} maxBarSize={20} />
+          <Bar dataKey="total" name="Servicios" fill="#08213D" radius={[0, 6, 6, 0]} maxBarSize={20} />
+          <Bar dataKey="completados" name="Completados" fill="#12B8B2" radius={[0, 6, 6, 0]} maxBarSize={20} />
         </BarChart>
       </ResponsiveContainer>
     </div>

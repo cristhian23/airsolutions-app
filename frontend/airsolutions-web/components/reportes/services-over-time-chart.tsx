@@ -114,8 +114,8 @@ export function ServicesOverTimeChart({ appointments }: ServicesOverTimeChartPro
               boxShadow: "0 4px 12px rgba(0,0,0,0.06)",
             }}
           />
-          <Bar dataKey="count" name="Servicios" fill="#1553a0" radius={[6, 6, 0, 0]} maxBarSize={32} />
-          <Bar dataKey="completed" name="Completados" fill="#22c55e" radius={[6, 6, 0, 0]} maxBarSize={32} />
+          <Bar dataKey="count" name="Servicios" fill="#08213D" radius={[6, 6, 0, 0]} maxBarSize={32} />
+          <Bar dataKey="completed" name="Completados" fill="#12B8B2" radius={[6, 6, 0, 0]} maxBarSize={32} />
         </BarChart>
       </ResponsiveContainer>
     </div>
