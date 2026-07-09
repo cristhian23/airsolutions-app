@@ -785,3 +785,16 @@ TO RESUME TOMORROW
 - Re-tested `/admin` after backend restart:
   - backend API login `POST /api/admin/auth/login` with `owner/admin123` returned `200`
   - browser login to `http://localhost:3000/admin` with `owner / admin123` succeeded
+- Improved the mobile evidence-photo flow to behave closer to a native/chat-style upload pipeline:
+  - frontend evidence decoding now tries `createImageBitmap(..., { imageOrientation: "from-image" })` first for better mobile orientation handling and more efficient decode
+  - browsers/files that do not support that path still fall back to the previous `Image()`-based decode path without breaking uploads
+  - added lazy HEIC/HEIF handling through `heic-to` so iPhone-originated `.heic` / `.heif` photos can be converted before the normal compression/upload flow continues
+  - if HEIC conversion fails, the user now gets a more actionable mobile-oriented error instead of a generic decode failure
+- Split evidence photo entry points into explicit mobile-friendly actions:
+  - each evidence phase (`start` and `completed`) now exposes separate buttons for `Tomar foto` and `Elegir de galería`
+  - dedicated camera inputs now use `capture="environment"`
+  - gallery/camera inputs now hint support for `image/*,.heic,.heif`
+- Re-verified the mobile upload changes technically:
+  - `lsp_diagnostics` clean for `frontend/airsolutions-web/lib/image-utils.ts`
+  - `lsp_diagnostics` clean for `frontend/airsolutions-web/app/servicios/[id]/page.tsx`
+  - frontend production build still passes with `API_UPSTREAM_ORIGIN=http://localhost:5098`
