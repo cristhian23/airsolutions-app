@@ -288,22 +288,22 @@ export function AppointmentFormSheet({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-slate-950/35 backdrop-blur-sm sm:items-start sm:justify-center sm:px-4 sm:py-6">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/35 px-3 pb-4 pt-[max(env(safe-area-inset-top),0.75rem)] backdrop-blur-sm sm:px-4 sm:py-6">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={dialogTitleId}
         aria-describedby={dialogDescriptionId}
-        className="max-h-[94vh] w-full overflow-y-auto rounded-t-[2rem] bg-white px-4 pb-5 pt-4 shadow-2xl sm:max-h-[calc(100vh-3rem)] sm:max-w-2xl sm:rounded-[2rem] sm:px-5 sm:pt-5"
+        className="max-h-[calc(100vh-1rem)] w-full overflow-y-auto rounded-[2rem] bg-white px-4 pb-5 pt-4 shadow-2xl sm:max-h-[calc(100vh-3rem)] sm:max-w-2xl sm:px-5 sm:pt-5"
       >
-        <div className="mx-auto max-w-md space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
+        <div className="mx-auto max-w-md space-y-5">
+          <div className="flex items-start justify-between gap-4 border-b border-slate-200/80 pb-3">
+            <div className="min-w-0 space-y-1 pr-2">
               <h2 id={dialogTitleId} className="text-xl font-semibold text-slate-900">{title}</h2>
               <p id={dialogDescriptionId} className="text-sm text-slate-500">Completa los datos principales de la visita.</p>
             </div>
-            <button type="button" aria-label="Cerrar" className="btn btn-circle btn-ghost min-h-11 min-w-11" onClick={onClose}>
+            <button type="button" aria-label="Cerrar" className="btn btn-circle btn-ghost min-h-11 min-w-11 shrink-0 self-start" onClick={onClose}>
               ✕
             </button>
           </div>
