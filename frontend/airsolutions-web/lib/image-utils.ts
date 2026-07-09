@@ -1,5 +1,5 @@
 const MAX_DIMENSION = 1280;
-const MAX_BYTES = 2_000_000;
+const MAX_BYTES = 4_000_000;
 const INITIAL_QUALITY = 0.8;
 const MIN_QUALITY = 0.45;
 const QUALITY_STEP = 0.08;
@@ -84,7 +84,7 @@ export async function compressImageToEvidenceFile(file: File): Promise<File> {
     scale *= SCALE_STEP;
   }
 
-  throw new Error(`La imagen ${file.name} no pudo comprimirse por debajo de 2 MB.`);
+  throw new Error(`La imagen ${file.name} sigue siendo demasiado pesada incluso después de comprimirla. Intenta subir una foto más ligera o con menos resolución (máximo 4 MB).`);
 }
 
 export async function compressEvidenceFiles(files: File[]): Promise<File[]> {
