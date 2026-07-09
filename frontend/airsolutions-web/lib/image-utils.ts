@@ -5,10 +5,22 @@ const MIN_QUALITY = 0.45;
 const QUALITY_STEP = 0.08;
 const SCALE_STEP = 0.85;
 const MIN_SCALE = 0.45;
+const HEIC_CONVERSION_QUALITY = 0.9;
 
-function loadImage(file: File): Promise<HTMLImageElement> {
+interface DecodedImage {
+  width: number;
+  height: number;
+  draw: (context: CanvasRenderingContext2D, width: number, height: number) => void;
+  release?: () => void;
+}
+
+function supportsCreateImageBitmap() {
+  return typeof window !== "undefined" && typeof window.createImageBitmap === "function";
+}
+
+function loadImageElement(blob: Blob, fileName: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(file);
+    const objectUrl = URL.createObjectURL(blob);
     const image = new Image();
 
     image.onload = () => {
@@ -18,11 +30,73 @@ function loadImage(file: File): Promise<HTMLImageElement> {
 
     image.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      reject(new Error(`No se pudo leer la imagen ${file.name}.`));
+      reject(new Error(`No se pudo leer la imagen ${fileName}.`));
     };
 
     image.src = objectUrl;
   });
+}
+
+function looksLikeHeic(file: File) {
+  const normalizedName = file.name.toLowerCase();
+  return file.type === "image/heic"
+    || file.type === "image/heif"
+    || normalizedName.endsWith(".heic")
+    || normalizedName.endsWith(".heif");
+}
+
+async function normalizeSourceImage(file: File): Promise<Blob> {
+  if (!looksLikeHeic(file)) {
+    return file;
+  }
+
+  try {
+    const { heicTo, isHeic } = await import("heic-to");
+    const shouldConvert = await isHeic(file);
+
+    if (!shouldConvert) {
+      return file;
+    }
+
+    return await heicTo({
+      blob: file,
+      type: "image/jpeg",
+      quality: HEIC_CONVERSION_QUALITY,
+    });
+  } catch {
+    throw new Error(`No se pudo convertir la imagen ${file.name}. Si estás usando un iPhone, intenta volver a elegir la foto o compartir una versión más compatible.`);
+  }
+}
+
+async function loadDecodedImage(file: File): Promise<DecodedImage> {
+  const sourceImage = await normalizeSourceImage(file);
+
+  if (supportsCreateImageBitmap()) {
+    try {
+      const bitmap = await window.createImageBitmap(sourceImage, { imageOrientation: "from-image" });
+      return {
+        width: bitmap.width,
+        height: bitmap.height,
+        draw: (context, width, height) => {
+          context.drawImage(bitmap, 0, 0, width, height);
+        },
+        release: () => {
+          bitmap.close();
+        },
+      };
+    } catch {
+      // Fall back to the current HTMLImageElement path for browsers/files that cannot decode this way.
+    }
+  }
+
+  const image = await loadImageElement(sourceImage, file.name);
+  return {
+    width: image.naturalWidth,
+    height: image.naturalHeight,
+    draw: (context, width, height) => {
+      context.drawImage(image, 0, 0, width, height);
+    },
+  };
 }
 
 function createCanvas(width: number, height: number) {
@@ -56,32 +130,37 @@ function buildWebpFileName(fileName: string) {
 }
 
 export async function compressImageToEvidenceFile(file: File): Promise<File> {
-  const image = await loadImage(file);
-  const baseScale = Math.min(1, MAX_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight));
-  let scale = baseScale;
+  const decodedImage = await loadDecodedImage(file);
 
-  while (scale >= MIN_SCALE) {
-    const canvas = createCanvas(image.naturalWidth * scale, image.naturalHeight * scale);
-    const context = canvas.getContext("2d");
+  try {
+    const baseScale = Math.min(1, MAX_DIMENSION / Math.max(decodedImage.width, decodedImage.height));
+    let scale = baseScale;
 
-    if (!context) {
-      throw new Error("No se pudo preparar la imagen para subirla.");
-    }
+    while (scale >= MIN_SCALE) {
+      const canvas = createCanvas(decodedImage.width * scale, decodedImage.height * scale);
+      const context = canvas.getContext("2d");
 
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-
-    for (let quality = INITIAL_QUALITY; quality >= MIN_QUALITY; quality -= QUALITY_STEP) {
-      const blob = await toBlob(canvas, quality);
-
-      if (blob.size <= MAX_BYTES) {
-        return new File([blob], buildWebpFileName(file.name), {
-          type: "image/webp",
-          lastModified: Date.now(),
-        });
+      if (!context) {
+        throw new Error("No se pudo preparar la imagen para subirla.");
       }
-    }
 
-    scale *= SCALE_STEP;
+      decodedImage.draw(context, canvas.width, canvas.height);
+
+      for (let quality = INITIAL_QUALITY; quality >= MIN_QUALITY; quality -= QUALITY_STEP) {
+        const blob = await toBlob(canvas, quality);
+
+        if (blob.size <= MAX_BYTES) {
+          return new File([blob], buildWebpFileName(file.name), {
+            type: "image/webp",
+            lastModified: Date.now(),
+          });
+        }
+      }
+
+      scale *= SCALE_STEP;
+    }
+  } finally {
+    decodedImage.release?.();
   }
 
   throw new Error(`La imagen ${file.name} sigue siendo demasiado pesada incluso después de comprimirla. Intenta subir una foto más ligera o con menos resolución (máximo 4 MB).`);

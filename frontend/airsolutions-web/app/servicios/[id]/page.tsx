@@ -115,8 +115,10 @@ export default function AppointmentDetailPage() {
   const [deletingEvidenceId, setDeletingEvidenceId] = useState<string | null>(null);
   const [galleryError, setGalleryError] = useState<string | null>(null);
   const [gallery, setGallery] = useState<AppointmentEvidenceGallery | null>(null);
-  const startEvidenceInputRef = useRef<HTMLInputElement>(null);
-  const completedEvidenceInputRef = useRef<HTMLInputElement>(null);
+  const startEvidenceGalleryInputRef = useRef<HTMLInputElement>(null);
+  const startEvidenceCameraInputRef = useRef<HTMLInputElement>(null);
+  const completedEvidenceGalleryInputRef = useRef<HTMLInputElement>(null);
+  const completedEvidenceCameraInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!authLoading && !me) {
@@ -396,6 +398,10 @@ export default function AppointmentDetailPage() {
     }
   }
 
+  function openEvidencePicker(input: HTMLInputElement | null) {
+    input?.click();
+  }
+
   if (authLoading || !me) {
     return <div className="app-surface min-h-screen"><div className="mx-auto max-w-md px-4 py-6"><div className="skeleton h-40 w-full rounded-[2rem]" /></div></div>;
   }
@@ -494,9 +500,14 @@ export default function AppointmentDetailPage() {
                     <p className="mt-1 text-sm font-semibold text-slate-900">{detail.evidenceSummary.startCount} de {detail.evidenceSummary.maxFilesPerPhase} fotos subidas</p>
                   </div>
                   {detail.evidenceSummary.canUploadStart ? (
-                    <button type="button" className="btn btn-outline btn-sm min-h-11 w-full sm:w-auto" disabled={working || remainingStartSlots === 0} onClick={() => startEvidenceInputRef.current?.click()}>
-                      {working ? "Procesando…" : remainingStartSlots > 0 ? `Subir foto${remainingStartSlots > 1 ? "s" : ""} de inicio` : "Límite alcanzado"}
-                    </button>
+                    <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-44">
+                      <button type="button" className="btn btn-primary btn-sm min-h-11 w-full" disabled={working || remainingStartSlots === 0} onClick={() => openEvidencePicker(startEvidenceCameraInputRef.current)}>
+                        {working ? "Procesando…" : remainingStartSlots > 0 ? "Tomar foto de inicio" : "Límite alcanzado"}
+                      </button>
+                      <button type="button" className="btn btn-outline btn-sm min-h-11 w-full" disabled={working || remainingStartSlots === 0} onClick={() => openEvidencePicker(startEvidenceGalleryInputRef.current)}>
+                        {working ? "Procesando…" : remainingStartSlots > 0 ? `Elegir de galería${remainingStartSlots > 1 ? "" : ""}` : "Límite alcanzado"}
+                      </button>
+                    </div>
                   ) : null}
                 </div>
                 {!detail.evidenceSummary.canUploadStart ? <p className="mt-3 text-sm text-slate-500">Las fotos de inicio se habilitan cuando el servicio está En Camino y aún se permite una carga adicional mientras está Trabajando.</p> : null}
@@ -509,9 +520,14 @@ export default function AppointmentDetailPage() {
                     <p className="mt-1 text-sm font-semibold text-slate-900">{detail.evidenceSummary.completedCount} de {detail.evidenceSummary.maxFilesPerPhase} fotos subidas</p>
                   </div>
                   {detail.evidenceSummary.canUploadCompleted ? (
-                    <button type="button" className="btn btn-outline btn-sm min-h-11 w-full sm:w-auto" disabled={working || remainingCompletedSlots === 0} onClick={() => completedEvidenceInputRef.current?.click()}>
-                      {working ? "Procesando…" : remainingCompletedSlots > 0 ? `Subir foto${remainingCompletedSlots > 1 ? "s" : ""} final` : "Límite alcanzado"}
-                    </button>
+                    <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-44">
+                      <button type="button" className="btn btn-primary btn-sm min-h-11 w-full" disabled={working || remainingCompletedSlots === 0} onClick={() => openEvidencePicker(completedEvidenceCameraInputRef.current)}>
+                        {working ? "Procesando…" : remainingCompletedSlots > 0 ? "Tomar foto final" : "Límite alcanzado"}
+                      </button>
+                      <button type="button" className="btn btn-outline btn-sm min-h-11 w-full" disabled={working || remainingCompletedSlots === 0} onClick={() => openEvidencePicker(completedEvidenceGalleryInputRef.current)}>
+                        {working ? "Procesando…" : remainingCompletedSlots > 0 ? "Elegir de galería" : "Límite alcanzado"}
+                      </button>
+                    </div>
                   ) : null}
                 </div>
                 {!detail.evidenceSummary.canUploadCompleted ? <p className="mt-3 text-sm text-slate-500">Las fotos finales se habilitan cuando el servicio entra en Trabajando.</p> : null}
@@ -523,9 +539,9 @@ export default function AppointmentDetailPage() {
             </div>
 
             <input
-              ref={startEvidenceInputRef}
+              ref={startEvidenceGalleryInputRef}
               type="file"
-              accept="image/*"
+              accept="image/*,.heic,.heif"
               multiple
               hidden
               onChange={(event) => {
@@ -535,10 +551,34 @@ export default function AppointmentDetailPage() {
               }}
             />
             <input
-              ref={completedEvidenceInputRef}
+              ref={startEvidenceCameraInputRef}
               type="file"
-              accept="image/*"
+              accept="image/*,.heic,.heif"
+              capture="environment"
+              hidden
+              onChange={(event) => {
+                const files = event.currentTarget.files ? Array.from(event.currentTarget.files) : [];
+                event.currentTarget.value = "";
+                void handleEvidenceSelection("start", files);
+              }}
+            />
+            <input
+              ref={completedEvidenceGalleryInputRef}
+              type="file"
+              accept="image/*,.heic,.heif"
               multiple
+              hidden
+              onChange={(event) => {
+                const files = event.currentTarget.files ? Array.from(event.currentTarget.files) : [];
+                event.currentTarget.value = "";
+                void handleEvidenceSelection("completed", files);
+              }}
+            />
+            <input
+              ref={completedEvidenceCameraInputRef}
+              type="file"
+              accept="image/*,.heic,.heif"
+              capture="environment"
               hidden
               onChange={(event) => {
                 const files = event.currentTarget.files ? Array.from(event.currentTarget.files) : [];
