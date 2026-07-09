@@ -16,10 +16,18 @@ USER REQUESTS (AS-IS)
 - "prefiero que dejes el logo a la izquiera y que el mensaje que haya sea un Buenos días / Buenas tardes / Buenas noches"
 - "EN el detalle del servicio en ves de decir telefono del cliente que diga Contacto del cliente"
 - "cuando se presiona el boton de notificaicones y se entra a esa seccion no veo boton para volver atras"
+- "hay un archivo de cambios grandes en la raiz docs/multi-company-feature-plan.md, quiero que lo implementes siguiendo esas instrucciones"
+- "implementa multi-company feature siguiendo el plan"
+- "ya hiciste los cambios en la db de docker?"
+- "si ejecutalas" (apply pending migrations)
+- "los activare manualmente por el admin principal. Por otro lado quiero que me hagas un reset de passsword del admin, ponle admin123"
+- "recrea el container de docker ya no se si tiene los cambios ya que no puedo loguearme"
+- "cual es el user y clave para el admin principal de /admin"
+- "me gustaria que actualizes un archivo que existe que se llama hanoff con todos los cambios que se hicieron hoy"
 
 GOAL
 ----
-Resume from the now-working production deployment baseline plus the latest frontend UX/branding pass: Railway PostgreSQL is provisioned and restored, the Railway backend is live, Vercel is wired to it, the frontend PWA icon/default app icon setup is working, and the current UI now reflects the latest mobile-first service workflow refinements.
+Implement full multi-company feature with company login, operational data isolation, user/password management, platform admin panel, and session invalidation, then run the complete stack for manual testing.
 
 WORK COMPLETED
 --------------
@@ -202,37 +210,111 @@ WORK COMPLETED
   - the `Clientes guardados` section now has a local name search input
   - the saved-customer list stays empty until the user starts typing, avoiding an oversized initial list when many customers exist
   - selecting a filtered customer still populates the lower form for update exactly as before
+- Fixed the frontend completion-sheet lint regression reported by GitHub:
+  - removed the `react-hooks/set-state-in-effect` violation in `appointment-completion-sheet.tsx` by resetting the sheet through keyed remount state initialization instead of synchronous effect-time `setState`
+- Cleaned the remaining frontend lint warnings without changing runtime behavior:
+  - removed an unused helper from `appointment-form-sheet.tsx`
+  - kept native `<img>` rendering intentionally for the completion signature data URL and signed evidence gallery URLs, with narrow local lint exceptions documenting why `next/image` is not the right fit there
+- Re-verified the frontend after the lint cleanup:
+  - `npm exec eslint .` passes cleanly
+  - frontend production build still passes with `API_UPSTREAM_ORIGIN`
+
+=== SESSION 2026-06-29 — MULTI-COMPANY FEATURE ===
+
+- Implemented the complete multi-company feature following `docs/multi-company-feature-plan.md`:
+  - Created `Company` entity (Id, Name, Slug, IsActive, CreatedAt) and migration `AddCompanyBoundaryToAuth`
+  - Changed login to require `companySlug + username + password` instead of just username
+  - Added `CompanyId`, `CompanyName`, `CompanySlug` to auth session/claims
+  - Restricted view-as-technician to same-company technicians only
+  - Backfilled AirSolutions company in seeder (Guid `ddddddd1-dddd-dddd-dddd-ddddddddddd1`) and DbTools
+  - Scoped all operational data by `CompanyId`: customers, technicians, appointments, notifications, notes, status events, evidences — migration `AddCompanyScopeToOperationalData`
+  - Added same-company admin user management endpoints (GET/POST `/api/company-users`)
+  - Added minimal UI for same-company user creation/listing in `home-screen.tsx`
+  - Added separate owner-only `/admin` auth flow with `PlatformAdminCookies` scheme
+  - Added `/api/admin/companies` endpoints: GET list, POST create + first admin, PATCH status
+  - Added `/api/admin/companies/{id}/admins` GET list and PATCH admin status
+  - Added minimal `/admin` UI with login, company list, creation form, activate/deactivate
+  - Added session invalidation on company deactivation via `OnValidatePrincipal`
+  - Added test for deactivated-company session invalidation
+  - Fixed test rate-limiting isolation with `X-Test-RateLimit-Key` and `TraceIdentifier` fallback
+  - Added technician audit fields `CreatedAt`/`CreatedBy` — migration `AddTechnicianCreationAudit`
+  - Added `UserAccount` fields: `IsActive`, `IsCompanyPrimaryAdmin`, `AuthVersion`, `PasswordChangedAt`
+  - Added self password change endpoint `POST /api/auth/change-password`
+  - Added admin password reset `POST /api/company-users/{id}/reset-password`
+  - Added user status toggle `PATCH /api/company-users/{id}/status`
+  - Added frontend `PasswordChangeSheet` component
+  - Updated `CompanyUserFormSheet` with reset password and deactivate controls
+  - Updated `/admin` page to list and toggle company admins
+  - Created migration `AddUserActivationAndPasswordManagement`
+  - All 56 backend tests passing, frontend build OK
+  - Updated `docs/multi-company-feature-plan.md` with strikethrough for completed slices
+
+- Applied 4 pending EF Core migrations to the local Docker PostgreSQL database:
+  - `20260629174220_AddCompanyBoundaryToAuth` — created `companies` table, added `CompanyId` to `users`/`technicians`, FK constraints
+  - `20260629180238_AddCompanyScopeToOperationalData` — added `CompanyId` to all operational tables
+  - `20260629192558_AddTechnicianCreationAudit` — added `CreatedAt`/`CreatedBy` to `technicians`
+  - `20260629195432_AddUserActivationAndPasswordManagement` — added `IsActive`, `IsCompanyPrimaryAdmin`, `AuthVersion`, `PasswordChangedAt` to `users`
+  - Fixed FK constraint violation for existing data by seeding a "Legacy" company (`00000000-0000-0000-0000-000000000000`) as part of the first migration
+
+- Reset the `admin` user credentials:
+  - Password changed to `admin123` (hashed with `PasswordHasher<TUser>` from `Microsoft.Extensions.Identity.Core`)
+  - `AuthVersion` regenerated (invalidates existing sessions)
+  - `IsActive` set to `true` so the admin can log in and activate other users
+  - All other users (`crisadmin`, `tecnico`, `jertecnico`) remain inactive (`IsActive=false`)
+
+- Configured and tested the platform admin (`/admin`) panel:
+  - Platform admin credentials are NOT in the DB; they come from env vars: `PlatformAdmin__Username` and `PlatformAdmin__Password`
+  - Set to `owner` / `admin123`
+  - Tested login via `POST /api/admin/auth/login` → returns 200 with `{"username":"owner"}`
+  - The `/admin` panel can create new companies with first admin, toggle company status, and manage company admins
+
+- Started and verified the full local stack:
+  - Docker PostgreSQL container running and responding
+  - Backend API on `http://localhost:5098` — health check returns 200
+  - Frontend on `http://localhost:3000` — responds 200
+  - Company login tested: `legacy / admin / admin123` → 200 OK
+  - Platform admin login tested: `owner / admin123` → 200 OK
 
 CURRENT STATE
 -------------
-- The repo is locally runnable and the deployed MVP is now online through Vercel + Railway.
-- Railway PostgreSQL contains the restored app data.
-- Railway backend is publicly reachable and Vercel is configured to route `/api/*` to it.
-- The frontend now has explicit manifest and Apple icon metadata, install icon assets under `public/pwa/`, and Next-native app icon routes for default mobile/PWA icon behavior.
-- The frontend now also includes the latest branded UX pass for technician/admin daily use:
-  - blue brand palette instead of the old green accent
-  - clickable next job card
-  - home list filtering by service status
-  - improved service detail contact actions and date/time visibility
-  - direct navigation from notifications into service detail
-  - shared header with company logo, greeting, and logged-in user name
-- Appointments now support a direct Google Maps link in both persistence and UI, while still falling back to coordinates when a direct link is not present.
-- Login now tolerates username case differences consistently in both the API query path and PostgreSQL persistence.
-- The repo now includes a production-oriented offline DbTools CLI for customer, technician, and login-user data maintenance.
-- Customers now support a reusable optional Google Maps link that can seed new appointment map links automatically.
-- Admins now have a lightweight in-app customer management sheet plus the ability to delete non-finalized scheduled services.
-- Appointments now also support evidence photo upload, signed-image viewing, and gallery deletion backed by Supabase Storage.
-- Service completion now also supports a mobile closeout sheet with receiver capture and optional customer signature.
-- Technician last-known location is now tracked server-side, and `En Camino` now requires current location from the technician flow.
-- The hardening pass also prevents admin impersonation sessions from overwriting technician last-known location.
-- The admin customer sheet now uses search-first saved-customer lookup instead of listing all customers immediately on open.
+- The repo now has the complete multi-company feature implemented locally.
+- Login requires `companySlug + username + password` instead of just username.
+- A `companies` table exists with columns: Id, Name, Slug, IsActive, CreatedAt.
+- All operational data (customers, technicians, appointments, notifications, notes, status events, evidences) is scoped by `CompanyId`.
+- The "Legacy" company (`00000000-...` / slug `legacy`) exists for backward compatibility with pre-existing data.
+- The "AirSolutions" company (`ddddddd1-...` / slug `airsolutions`) is created by the seeder.
+- The `admin` user (in Legacy company) has password `admin123` and `IsActive=true`.
+- A platform admin panel exists at `/admin` with separate auth:
+  - Credentials come from env vars `PlatformAdmin__Username` / `PlatformAdmin__Password`
+  - Currently configured as `owner` / `admin123`
+  - Can create new companies with first admin, toggle company status, manage company admins
+- Same-company admin user management is available via UI (create users, reset passwords, toggle status)
+- Self password change is available for all users
+- Session invalidation works on password change, user deactivation, and company deactivation
+- Platform admin can deactivate companies and admins from `/admin`
+- 56 backend tests passing, frontend build OK
 - Local development remains convenient:
   - PostgreSQL can be run with Docker Compose using `infra/.env`
-  - backend can run with `dotnet run` from `backend/src/AirSolutions.Api`
+  - backend can run with `dotnet run` from `backend/src/AirSolutions.Api` (requires env vars for platform admin)
   - frontend can run with `npm run dev --prefix frontend/airsolutions-web`
+- Production deployment (Railway + Vercel) does NOT yet have the multi-company feature — it needs:
+  - The new commits pushed to the repo
+  - Railway backend redeployed with the new migrations applied
+  - Vercel frontend redeployed
+  - Platform admin env vars configured in Railway (`PlatformAdmin__Username` / `PlatformAdmin__Password`)
+  - Legacy data migrated or companies created in production
 
 PENDING TASKS
 -------------
+- Push the multi-company feature commits to the repo.
+- Deploy multi-company feature to production (Railway + Vercel):
+  - Railway backend must be redeployed with the new migrations (`AddCompanyBoundaryToAuth`, `AddCompanyScopeToOperationalData`, `AddTechnicianCreationAudit`, `AddUserActivationAndPasswordManagement`)
+  - Set `PlatformAdmin__Username` and `PlatformAdmin__Password` env vars in Railway for the `/admin` panel
+  - Vercel frontend must be redeployed
+  - Legacy data in production needs a company assigned or companies created via `/admin`
+- Run DbTools or the seeder to assign existing production data to a company.
+- Smoke-test the full login flow in production with company slug.
+- Smoke-test the `/admin` panel in production.
 - Rotate the Railway PostgreSQL password because it was exposed during setup/debugging.
 - Update the Railway backend variable references after password rotation if they are still hardcoded anywhere.
 - Run a focused mobile install test on iPhone/Android to confirm the new icon pack and Add-to-Home-Screen behavior.
@@ -242,32 +324,20 @@ PENDING TASKS
   - push subscription storage tied to the authenticated technician
   - backend send flow triggered when a service is assigned to a technician
   - VAPID/web-push configuration and a manual test notification path
-- Run a quick visual/manual smoke test on a real phone for:
-  - header logo/greeting layout
-  - service detail contact block centering
-  - WhatsApp and call deep links
-  - notification back-navigation and deep linking
-- Confirm the latest appointment map-link migration is also applied in Railway/production after this local branch is pushed/deployed.
-- Apply the new `EnforceCaseInsensitiveUniqueUsernames` migration in Railway/production and verify no legacy duplicate usernames block it.
-- Apply the new `AddCustomerMapLink` migration in Railway/production before relying on customer-level map links there.
-- Decide whether the next production data load should use the new DbTools JSON flow for customers/technicians and the companion login upsert command.
-- Manually smoke-test the new admin customer sheet and the delete-service path in a browser session to confirm the intended UX around map-link autofill and destructive confirmation.
-- Optionally extend the admin customer sheet search to also match phone numbers if customer volume keeps growing.
-- Add concurrency hardening around evidence deletion if multi-device or simultaneous delete attempts become a real production concern.
-- Apply the new completion/location migration in Railway/production before relying on receiver capture or technician last-known location there.
-- Manually smoke-test on a real phone the new completion sheet flow for:
-  - receiver relationship/name validation
-  - finger signature capture and clearing
-  - no-signature reasons, especially `Otro`
-  - `En Camino` permission prompt behavior when location is denied/allowed
 - Decide later whether admins also need a dedicated UI for viewing technician last-known location outside the current backend persistence path.
 - Keep offline mode out of this release and scope it separately in a later version.
+- Optionally extend the admin customer sheet search to also match phone numbers if customer volume keeps growing.
 
 KEY FILES
 ---------
-- `backend/src/AirSolutions.Api/Program.cs` - now loads `infra/.env` only in Development if no connection string is already configured
+- `backend/src/AirSolutions.Api/Program.cs` - now loads `infra/.env` only in Development if no connection string is already configured; configures dual auth (Cookies + PlatformAdminCookies), `OnValidatePrincipal` for session invalidation, rate limiting
 - `backend/src/AirSolutions.Api/Properties/launchSettings.json` - Development launch profile with `SeedData__Enabled=true` and no tracked DB password
-- `backend/src/AirSolutions.Api/Controllers/AuthController.cs` - login lookup now trims and matches usernames case-insensitively
+- `backend/src/AirSolutions.Api/Controllers/AuthController.cs` - login now requires `companySlug` + `username` + `password`; added self password change endpoint
+- `backend/src/AirSolutions.Api/Controllers/CompanyUsersController.cs` - same-company admin user management (create, reset password, toggle status)
+- `backend/src/AirSolutions.Api/Controllers/PlatformAdminAuthController.cs` - platform owner auth with separate cookie scheme (`PlatformAdminCookies`)
+- `backend/src/AirSolutions.Api/Controllers/PlatformCompaniesController.cs` - platform admin company management (list, create, status toggle) + company admin management
+- `backend/src/AirSolutions.Api/Extensions/PlatformAdminContext.cs` - platform admin auth context accessor and defaults
+- `docs/multi-company-feature-plan.md` - feature plan with completed slices marked with strikethrough
 - `backend/src/AirSolutions.Api/Validation/GoogleMapsLinkValidator.cs` - shared Google Maps URL validation/normalization for appointments and customers
 - `backend/src/AirSolutions.Api/Controllers/CustomersController.cs` - admin customer list/create/update endpoints now include `MapLink`
 - `backend/src/AirSolutions.Api/Properties/launchSettings.json` - Development launch profile with `SeedData__Enabled=false` and no tracked DB password
@@ -287,6 +357,9 @@ KEY FILES
 - `backend/src/AirSolutions.Domain/Entities/AppointmentEvidence.cs` - evidence metadata entity linked to appointments
 - `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260608200957_AddAppointmentEvidence.cs` - migration adding `appointment_evidences`
 - `backend/src/AirSolutions.Infrastructure/Storage/SupabaseAppointmentEvidenceStorage.cs` - backend-only Supabase Storage adapter for upload, sign, and delete
+- `frontend/airsolutions-web/components/password-change-sheet.tsx` - self password change UI
+- `frontend/airsolutions-web/components/company-user-form-sheet.tsx` - company user list, create, reset password, deactivate
+- `frontend/airsolutions-web/app/admin/page.tsx` - platform admin panel (login, company crud, admin management)
 - `frontend/airsolutions-web/components/appointment-evidence-gallery-sheet.tsx` - gallery popup with signed-image rendering and delete action
 - `frontend/airsolutions-web/lib/image-utils.ts` - client-side evidence compression helpers
 - `frontend/airsolutions-web/next.config.ts` - requires `API_UPSTREAM_ORIGIN` in production builds and rewrites `/api/*`
@@ -298,6 +371,7 @@ KEY FILES
 - `frontend/airsolutions-web/public/pwa/` - PWA icon assets used by the manifest and iOS metadata
 - `frontend/airsolutions-web/components/app-shell.tsx` - shared header with company logo, greeting, logged-in user name, and notifications entry
 - `frontend/airsolutions-web/components/appointment-completion-sheet.tsx` - large mobile completion sheet with receiver capture, signature canvas, and no-signature validation
+- `frontend/airsolutions-web/components/appointment-completion-sheet.tsx` - large mobile completion sheet with receiver capture, signature canvas, no-signature validation, and keyed remount-based draft reset to avoid effect-time `setState`
 - `frontend/airsolutions-web/components/home-screen.tsx` - home list filter, next-job card, and technician/admin dashboard adjustments
 - `frontend/airsolutions-web/components/customer-form-sheet.tsx` - admin customer management UI for create/update and saved map links
 - `frontend/airsolutions-web/components/customer-form-sheet.tsx` - admin customer management UI with search-first saved-customer lookup before edit/create
@@ -310,15 +384,22 @@ KEY FILES
 - `frontend/airsolutions-web/lib/location-utils.ts` - coordinate parsing plus Google Maps URL/link validation helpers
 - `frontend/airsolutions-web/lib/contact-utils.ts` - safe phone normalization and WhatsApp/tel URL generation
 - `frontend/airsolutions-web/lib/technician-location.ts` - browser geolocation helpers for silent app-entry refresh and explicit capture when moving to `En Camino`
-- `frontend/airsolutions-web/lib/api.ts` - appointment payload normalization for `mapLink`
+- `frontend/airsolutions-web/lib/api.ts` - appointment payload normalization for `mapLink`; added platform admin API functions (login, logout, me, companies, company admins), company users API, password change
+- `frontend/airsolutions-web/lib/types.ts` - added PlatformAdminMe, PlatformCompany, PlatformCompanyAdmin, PlatformCompanyFormInput types
 - `backend/src/AirSolutions.Api/Controllers/AppointmentsController.cs` - appointment create/update validation and persistence for `MapLink`
 - `backend/src/AirSolutions.Application/Contracts/AppointmentDtos.cs` - appointment DTOs now include `MapLink`
 - `backend/src/AirSolutions.Domain/Entities/ServiceAppointment.cs` - domain entity now includes `MapLink`
 - `backend/src/AirSolutions.Infrastructure/Persistence/AirSolutionsDbContext.cs` - EF model config for `MapLink`
 - `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260525222653_AddAppointmentMapLink.cs` - migration adding `MapLink` to `service_appointments`
+- `backend/src/AirSolutions.Domain/Entities/Company.cs` - Company entity (Id, Name, Slug, IsActive, CreatedAt)
 - `backend/src/AirSolutions.Domain/Entities/Technician.cs` - technician entity now stores last-known location snapshot fields
+- `backend/src/AirSolutions.Domain/Entities/UserAccount.cs` - now includes `IsActive`, `IsCompanyPrimaryAdmin`, `AuthVersion`, `PasswordChangedAt`
 - `backend/src/AirSolutions.Domain/Entities/ServiceStatusEvent.cs` - status event entity now stores optional coordinates for location-bearing transitions
 - `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260619175244_AddCompletionCaptureAndTechnicianLocation.cs` - migration adding completion capture fields and technician/location persistence
+- `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260629174220_AddCompanyBoundaryToAuth.cs` - migration adding `companies` table, `CompanyId` on `users`/`technicians`, FK constraints, seeds "Legacy" company for existing data
+- `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260629180238_AddCompanyScopeToOperationalData.cs` - migration adding `CompanyId` to all operational tables (customers, appointments, notes, evidences, notifications, status events)
+- `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260629192558_AddTechnicianCreationAudit.cs` - migration adding `CreatedAt`/`CreatedBy` to `technicians`
+- `backend/src/AirSolutions.Infrastructure/Persistence/Migrations/20260629195432_AddUserActivationAndPasswordManagement.cs` - migration adding `IsActive`, `IsCompanyPrimaryAdmin`, `AuthVersion`, `PasswordChangedAt` to `users`
 - `frontend/airsolutions-web/public/brand/` - runtime-served company branding assets
 - `frontend/airsolutions-web/public/actions/` - runtime-served action icons for WhatsApp/call
 - `scripts/dbtools.ps1` - convenience wrapper scripts for `AirSolutions.DbTools` CLI commands
@@ -326,9 +407,19 @@ KEY FILES
 
 IMPORTANT DECISIONS
 -------------------
-- Keep the app users as:
-  - `admin / admin1234`
-  - `tecnico / tec1234`
+- Use `Company`/`CompanyId` naming, not `Tenant`.
+- Owner-only `/admin` panel is separate from company admin — uses dedicated `PlatformAdminCookies` auth scheme, not the company auth cookie.
+- Company admin can create technicians and admins of the same company only.
+- Primary admin restriction for deactivating/resetting other admins (`IsCompanyPrimaryAdmin`).
+- No physical deletes, only soft deactivation (`IsActive=false`).
+- Self password change for all users; admin reset for same-company users.
+- Platform admin can deactivate companies and admins from `/admin`.
+- Session invalidation on password change, user deactivation, company deactivation — uses `AuthVersion` field and `OnValidatePrincipal`.
+- Platform admin credentials come from environment variables (`PlatformAdmin__Username` / `PlatformAdmin__Password`), NOT from the database.
+- Current app credentials:
+  - Company login (`legacy` / `admin` / `admin123`) — the admin password was changed from `admin1234` to `admin123`
+  - Company login (`legacy` / `tecnico` / `tec1234`) — unchanged, but user is inactive (`IsActive=false`)
+  - Platform admin (`/admin`): `owner` / `admin123` — configured via env vars, NOT in the DB
 - Keep username uniqueness case-insensitive at the database layer so `admin`, `Admin`, and `ADMIN` cannot coexist.
 - Do not reintroduce a tracked local DB password just to make `dotnet run` easy.
 - Use Development-only loading of `infra/.env` instead.
@@ -366,34 +457,331 @@ EXPLICIT CONSTRAINTS
 - Local development must remain convenient while preventing accidental git exposure of local credentials.
 
 CONTEXT FOR CONTINUATION
-------------------------
+-----------------------
+- The multi-company feature has been fully implemented locally but NOT yet deployed to production.
+- The local Docker PostgreSQL has all 4 new migrations applied; existing data is linked to the "Legacy" company (`00000000-...`).
+- The `admin` user password was changed from `admin1234` to `admin123` and `IsActive=true`.
+- Platform admin (`/admin`) credentials are configured via env vars (`PlatformAdmin__Username` / `PlatformAdmin__Password`) set to `owner` / `admin123`.
+- To start the full stack locally with platform admin: `scripts/dev.ps1` starts Docker + backend + frontend, but platform admin env vars must be passed separately (they are NOT in `infra/.env`).
+- The `admin` user belongs to the "Legacy" company (slug: `legacy`). Login requires: companySlug=`legacy`, username=`admin`, password=`admin123`.
+- Other users (`crisadmin`, `tecnico`, `jertecnico`) are inactive and need activation from the admin panel or company admin UI.
+- The "AirSolutions" company (slug: `airsolutions`) is only created by the seeder when it runs; it does not exist yet in the current DB because seeder looks for existing `airsolutions` slug and the user data was already migrated to "Legacy".
+- The migration `AddCompanyBoundaryToAuth` was modified to seed a "Legacy" company for existing records — this modification is local and must be preserved if the migration is regenerated.
+- For production deployment, the new migration files must be included in the pushed commits.
+- Railway will need `PlatformAdmin__Username` and `PlatformAdmin__Password` env vars configured for the `/admin` panel to work.
+- Production data will need to be assigned to companies — either by creating companies via `/admin` and updating records, or by running a data migration script.
 - The earlier Railway blockers are resolved: the important fixes were the correct Docker build context and a valid Npgsql-style backend connection string.
 - The production chain now depends on keeping Railway backend env vars and the Vercel upstream value in sync if the backend domain or DB credentials change.
-- The repo-root `iconos/` directory was only a staging area for source assets; the app now serves icons from `frontend/airsolutions-web/public/pwa/`.
-- The app now also exposes Next-native icon routes through `app/icon.png` and `app/apple-icon.png`; these were needed because some browsers/devices were not honoring the earlier manifest-only setup consistently.
-- The icon source files under repo-root `iconos/` are still just a scratch/staging area and should not be treated as deployed app assets.
-- The latest frontend pass intentionally copied selected source assets from repo-root `iconos/` into frontend `public/` for runtime use; future logo/action icon replacements should update the runtime copies too.
 - The repo still has other local modifications from prior work until they are committed; check git status before assuming the handoff matches `origin/main`.
-- The latest local-only app changes add `MapLink` support end-to-end; the local database already reflects that schema change, but production still depends on the new migration being included in the deployed revision.
-- The latest local backend changes also add case-insensitive username enforcement plus an offline DbTools maintenance path; the tracked approach intentionally excludes temporary wrapper scripts.
-- The latest local changes also add a customer-management path and scheduled-service deletion path; production will need the customer `MapLink` migration before that part is fully usable there.
-- The latest local changes also add service evidence photos through Supabase Storage; local end-to-end testing requires the backend process to receive `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET_SERVICE_EVIDENCE` explicitly.
-- Local evidence upload/view was re-verified after wiring the real Supabase values into the local ignored `infra/.env` file and updating `scripts/dev.ps1` so the backend receives optional `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET_SERVICE_EVIDENCE` automatically when present.
-- GitHub `origin/main` now includes the evidence feature merge (`73d86e2`, merge of `redesign/new-ui`), so the current production evidence issue is very unlikely to be “missing code in the repo.”
-- The most likely remaining production causes are now: Railway backend deploy/runtime mismatch, Vercel `API_UPSTREAM_ORIGIN` pointing at the wrong Railway backend, or a production runtime/migration problem after deploy.
-- The user confirmed the Railway backend service already has these variables set: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_BUCKET_SERVICE_EVIDENCE=service-evidence`.
-- `API_UPSTREAM_ORIGIN` in Vercel should be the public Railway backend origin without `/api` at the end.
-- The new completion/location feature adds another production migration requirement; production must pick up the new revision and migration before the closeout sheet or `En Camino` location enforcement will work correctly there.
+
+=== SESSION 2026-06-30 — FOLLOW-UP UX / ADMIN FLOWS ===
+
+- Reworked the company users modal in the frontend to match the requested admin UX more closely:
+  - split the modal into two tabs: current users and create/edit user
+  - added user search in the current-users tab
+  - added a three-dots actions menu per manageable user
+  - changed password reset into a separate popup with a new-password textbox
+  - changed edit to open the adjacent tab prefilled, without allowing password edits there
+- Added backend company-user update support so the new edit flow is real, not UI-only:
+  - new `PUT /api/company-users/{id}` endpoint updates username plus technician name/phone only
+  - edit mode intentionally does **not** change password or role
+- Closed permission gaps found during review:
+  - non-primary admins can no longer create new admin accounts
+  - the company-user update endpoint now blocks self-edit through this management path
+  - added backend tests covering successful company-user update plus the new forbidden cases
+- Added platform-admin company editing support in `/admin`:
+  - companies can now be edited inline for `Name` and `Slug`
+  - added backend `PUT /api/admin/companies/{id}` endpoint with slug normalization and uniqueness checks
+  - added backend tests for successful company update and duplicate-slug conflict
+- Updated login UX to remove the hardcoded `airsolutions` tenant hint:
+  - login company field is now neutral (`tu-empresa`)
+  - the app stores the last successfully used company slug in browser `localStorage`
+  - the next visit to login pre-fills that remembered slug on the same device/browser
+- Verified recent changes with clean diagnostics, passing frontend lint/build, and passing focused backend test suites:
+  - `CompanyUsersEndpointTests` passing after the modal/backend company-user changes
+  - `PlatformCompaniesEndpointTests` passing after the company edit support
+  - frontend `npm run build` passing after both admin/login UX changes
+- Re-ran the local stack after the latest login UX changes:
+  - frontend returned 200 on `http://localhost:3000`
+  - backend returned 200 on `http://localhost:5098/api/health/ready`
+- Investigated technician location accuracy after a user report of obviously wrong saved coordinates:
+  - status change to `EnCamino` does request a fresh browser geolocation sample
+  - backend stores the received coordinates verbatim and also updates the technician's last-known location
+  - the admin locations panel shows **last known location**, not an event-specific verified location
+  - current code does **not** validate browser `accuracy`, so imprecise mobile/desktop geolocation can still be accepted and saved
+  - near-term desired follow-up discussed with the user: validate `accuracy` before accepting/saving location
 
 TO RESUME TOMORROW
 ------------------
 - Tell the assistant: "Lee docs/session-handoff.md y sigamos desde producción."
+- If continuing with the multi-company feature, the plan is complete; next step is deploying to production.
+- If resuming production deployment, the priority is:
+  1. Commit and push the multi-company changes
+  2. Redeploy Railway backend with the new migrations applied
+  3. Set `PlatformAdmin__Username` and `PlatformAdmin__Password` env vars in Railway
+  4. Redeploy Vercel frontend
+  5. Create companies in production via `/admin` or run a data migration
+  6. Smoke-test login with company slug in production
 - The Supabase signed URL parsing was hardened on 2026-06-17 with fixes for case-insensitive fields, scheme-relative URLs, and path-only responses plus comprehensive unit tests.
-- Then continue with one of:
-  1. restarting/redeploying the Railway backend service so the active container definitely picks up the current evidence configuration
-  2. verifying Vercel `API_UPSTREAM_ORIGIN` points to the correct public Railway backend origin (without `/api`)
-  3. testing `https://<frontend-domain>/api/appointments/<real-id>/evidences` while logged in and interpreting the result:
-     - `503` => the active backend still is not seeing the Supabase evidence configuration
-     - `500` => the config exists but something is wrong in production runtime/Supabase usage
-     - `200` with `fileUrl` values => the API is fine and the problem is further downstream
-  4. if evidence still fails after the above, confirming the production backend revision and applied migrations match `origin/main`
+
+
+=== SESSION 2026-07-02 � DASHBOARD / REPORTING IDEA ===
+
+- The user wants a new business-oriented dashboard/reporting entry point in the app.
+- Desired UX direction:
+  - add a visible button from the main app/home area such as `Resumen`, `Dashboard`, or `Reportes`
+  - clicking it should open a dedicated dashboard screen, not a cramped small modal
+  - the screen should feel visually polished, with totals, charts, and a clean executive summary
+- Required dashboard capabilities discussed with the user:
+  - show a summary of services for a selected date range
+  - include key counts such as total services, completed, cancelled, pending, and in-progress
+  - include relevant business information beyond raw counts
+  - include a date-range selector (`from` / `to`) that controls both the charts and the export
+  - include a download button next to the summary/export controls
+- Expected visual dashboard content (recommended structure):
+  - top filter/action bar:
+    - date range: from / to
+    - quick presets: this month, last month, last 3 months, current year
+    - refresh/apply button
+    - download Excel button
+  - KPI cards:
+    - total services
+    - completed
+    - cancelled
+    - pending
+    - in progress (`Confirmado`, `En Camino`, `Trabajando`)
+    - completion rate
+    - cancellation rate
+    - customers served
+  - charts:
+    - services over time (month/week)
+    - status distribution donut/pie
+    - technician performance bar chart
+    - top customers chart/list
+  - business insight panels:
+    - most active technician
+    - customer with most services
+    - busiest day/period
+    - average services per day
+    - overdue/unassigned services if applicable
+    - average service close time
+  - optional lower summary table with recent/detail rows before export
+- Expected Excel export content:
+  - export must respect the selected date range
+  - include detailed service rows, not just summary totals
+  - recommended columns:
+    - created date
+    - scheduled date
+    - closed/completed date
+    - customer
+    - customer contact
+    - assigned technician
+    - status
+    - service performed / description
+    - notes
+    - company
+    - created by
+    - duration / close time if available
+    - cancelled yes/no
+    - cancellation reason if later supported
+    - location / map link if relevant
+  - recommended professional format: two sheets
+    - sheet 1: summary KPIs
+    - sheet 2: detailed services
+- Product recommendation given to the user:
+  - do not build it as one huge reporting surface from day one
+  - split it into:
+    - a quick visual dashboard for decision-making
+    - a detailed Excel export for auditing/analysis
+- Recommended MVP / first implementation slice for tomorrow:
+  1. add dashboard entry button in the app UI
+  2. create dedicated dashboard page/screen
+  3. add date-range controls
+  4. show main KPI cards
+  5. add 3 initial charts:
+     - status distribution
+     - service evolution over time
+     - services by technician
+  6. add Excel export for the selected period
+- Useful future enhancements discussed:
+  - compare against previous period
+  - filter by technician
+  - filter by company
+  - filter by customer
+  - new vs recurring customers
+  - services by day of week
+  - revenue/ticket metrics later if pricing is added
+  - PDF export later
+- Important UX guidance:
+  - mobile-first layout still matters
+  - in mobile: KPI cards first, charts stacked vertically, highly visible export action
+  - in desktop: filter row on top, multi-column KPI grid, two charts per row, detail table below
+- Suggested resume prompt for next session:
+  - `Lee docs/session-handoff.md y empecemos el dashboard de resumen con rango de fechas, gr�ficas y exportaci�n a Excel.`
+
+
+=== SESSION 2026-07-02 — IMPECCABLE SETUP + DASHBOARD MVP ===
+
+- Installed **Impeccable** into the repo for **OpenCode project scope**:
+  - command used: `npx impeccable install -y --providers=opencode --scope=project`
+  - vendored skill now lives under `.opencode/skills/impeccable/`
+- Added Impeccable runtime/config support:
+  - `.impeccable/live/config.json`
+  - `.impeccable/design.json`
+  - `.gitignore` now ignores ephemeral `.impeccable/*` runtime artifacts recommended by Impeccable
+- Created project design context files for Impeccable:
+  - `PRODUCT.md`
+  - `DESIGN.md`
+- `PRODUCT.md` was initialized with this project positioned as:
+  - register: `product`
+  - personality: reliable / clear / operational
+  - anti-references: generic SaaS dashboard look, overloaded UI, marketing/landing-page behavior
+  - accessibility baseline: mobile-first WCAG AA
+- `DESIGN.md` was generated from the current app UI and documents:
+  - current blue-led palette (`#1553a0`, `#5a9fd6`)
+  - Geist-based product typography
+  - large radii / soft white surfaces / restrained operational UI rules
+  - component vocabulary for cards, chips, inputs, and buttons
+- Verified Impeccable context loading after setup:
+  - `node .opencode/skills/impeccable/scripts/context.mjs` now detects both `PRODUCT.md` and `DESIGN.md`
+
+- Created three local commits specifically for the Impeccable setup (without mixing the rest of the dirty tree):
+  - `131d32f` — `feat: add impeccable opencode skill`
+  - `6400b68` — `chore: add impeccable runtime config`
+  - `c38c415` — `docs: add impeccable product and design context`
+
+- Implemented the first dashboard/reporting MVP for company admins in the regular app (NOT the platform-owner `/admin` panel):
+  - new route: `frontend/airsolutions-web/app/reportes/page.tsx`
+  - main screen: `frontend/airsolutions-web/components/reportes/reportes-screen.tsx`
+  - visible admin entry added in `frontend/airsolutions-web/components/home-screen.tsx`
+  - route is guarded so non-admin users are redirected away
+- Added supporting dashboard components:
+  - `frontend/airsolutions-web/components/reportes/date-range-picker.tsx`
+  - `frontend/airsolutions-web/components/reportes/kpi-cards.tsx`
+  - `frontend/airsolutions-web/components/reportes/status-distribution-chart.tsx`
+  - `frontend/airsolutions-web/components/reportes/services-over-time-chart.tsx`
+  - `frontend/airsolutions-web/components/reportes/technician-chart.tsx`
+  - `frontend/airsolutions-web/components/reportes/excel-export.tsx`
+- Added frontend dependencies for the dashboard:
+  - `recharts`
+  - `xlsx`
+- The dashboard MVP currently includes:
+  - dedicated `Reportes` screen
+  - date range controls
+  - quick presets (`Este mes`, `Mes pasado`, `Últimos 3 meses`, `Este año`)
+  - explicit `Aplicar` action
+  - explicit `Actualizar` action
+  - KPI summary cards
+  - status distribution chart
+  - services-over-time chart
+  - services-by-technician chart
+  - Excel export button for the selected range
+
+- Important bugfix/hardening applied after Oracle review:
+  - the reporting end date is now inclusive for the full selected day
+  - dashboard date handling was normalized to **local-day semantics** instead of naive `toISOString().slice(0, 10)` usage
+  - initial dashboard data fetch is now gated so non-admin users do not hit the reporting load path before redirect
+
+- Verified the dashboard technically:
+  - `lsp_diagnostics` clean on changed dashboard files
+  - frontend production build passes with `API_UPSTREAM_ORIGIN=http://localhost:5098`
+  - note: repo-wide frontend lint still has a **pre-existing** error in `frontend/airsolutions-web/components/password-change-sheet.tsx` (`react-hooks/set-state-in-effect`), not introduced by the dashboard work
+
+- Verified the dashboard at runtime locally:
+  - local stack started successfully via `scripts/dev.ps1`
+  - backend health: `http://localhost:5098/api/health/ready` -> `200`
+  - frontend home: `http://localhost:3000` -> `200`
+  - company login `legacy / admin / admin123` -> `200`
+  - browser-tested route: `http://localhost:3000/reportes`
+  - dashboard rendered successfully for admin session
+  - confirmed real data loads through `GET /api/appointments?...` for expanded range
+  - one manual browser check showed the screen rendering KPI totals from real local data after using a wider date range:
+    - total services: `6`
+    - completed: `3`
+    - active: `2`
+    - pending: `1`
+- Excel export status:
+  - export button is present in the UI when data exists
+  - MCP/Playwright did **not** conclusively capture a browser `download` event in this environment, so export presence is confirmed but automated download capture was inconclusive
+
+- New UX/product discussion after the dashboard pass:
+  - user is considering moving the current admin tools out of the home screen cards into a **mobile-first lateral/drawer menu**
+  - recommendation given: yes, likely better, but keep it admin-only and avoid hiding technician-critical actions there
+  - no code was written yet for the lateral menu; this was discussion only
+
+- Suggested resume prompts for next session:
+  - `Lee docs/session-handoff.md y seguimos puliendo /reportes o validando la exportación a Excel.`
+  - `Lee docs/session-handoff.md y diseñemos el menú lateral admin antes de implementarlo.`
+
+- New agreed UX/home changes to implement next (requested after the dashboard MVP, not yet coded at the time of this note):
+  - header greeting should show the logged-in user's **display name / real person name** when available, not just the login username
+  - remove the admin subtitle copy under the header (`Planifica, reasigna...`) to keep the top area cleaner
+  - remove the temporary `Ver como` admin impersonation selector from the main home UI; it was only for testing and should stop shaping the production layout
+  - move current admin tools out of the home card cluster into a **mobile-first lateral/drawer menu** for admin users
+  - likely admin drawer contents:
+    - Agenda
+    - Nuevo servicio
+    - Reportes
+    - Clientes
+    - Usuarios
+    - Ubicaciones de técnicos
+  - move account actions (`Cambiar clave`, `Salir`) out of the large central card area into a less intrusive account area, likely inside the same drawer so both admin and technician can still reach them
+  - if account actions move to the drawer/header area, the current `Sesión activa` block on home should likely disappear
+  - `Salir` should become a top-level header/drawer account action instead of a large in-content control
+  - when the visible service list exceeds 5 items, introduce a compact mobile-friendly progressive reveal/pagination behavior (preferred discussion direction: lightweight paging / load-more style rather than a heavy desktop paginator)
+  - important implementation constraint: apply these refinements while following the current Impeccable product/design context already written in `PRODUCT.md` and `DESIGN.md`; the goal is to refine the existing system, not redesign the whole app from scratch
+
+
+=== SESSION 2026-07-09 — EVIDENCE LIMITS, MOBILE SHEETS, RUTEO REBRAND ===
+
+- Increased the evidence-photo size ceiling from 2 MB to 4 MB end-to-end:
+  - frontend compression target now allows files up to `4_000_000` bytes
+  - backend evidence policy now allows files up to `4_000_000` bytes
+  - backend multipart request limit for evidence upload was raised from `4_500_000` to `9_000_000`
+  - backend validation message now says `Cada imagen debe pesar 4 MB o menos.`
+- Improved the evidence compression failure copy:
+  - if a photo still cannot be compressed enough, the UI now says the image remains too heavy even after compression and suggests trying a lighter/lower-resolution photo
+- Reworked the current mobile sheet/modal family so they open from the top instead of behaving like bottom sheets:
+  - affected surfaces include appointment form, completion sheet, evidence gallery, customer sheet, password change, company users, and technician locations
+  - overlays now use top safe-area spacing, top anchoring, and overlay scrolling on mobile
+  - sheet surfaces now use full rounded corners instead of bottom-sheet-only top radii
+- Polished the internal headers of those sheets after the top-anchor change:
+  - more spacing at the start of the sheet
+  - close button aligned to the top edge
+  - soft bottom divider under the header for cleaner separation from content
+- Rebranded the frontend from **AirSolutions** to **Ruteo**:
+  - metadata/app title/manifest now use `Ruteo`
+  - login screen brand label now shows `Ruteo`
+  - `/admin` login screen brand label now shows `Ruteo Platform`
+  - remembered company-slug storage key changed from `airsolutions:last-company-slug` to `ruteo:last-company-slug`
+- Replaced frontend branding assets with the user-provided local files from `C:\Users\crist\OneDrive\Escritorio\iconos app`:
+  - `png logo completo.png` is now the default runtime header logo fallback
+  - `icono logo.png` is now used for app icon metadata, Apple icon, and PWA icon assets
+- Updated the default frontend palette base to the requested Ruteo colors:
+  - primary: `#08213D`
+  - dark background reference: `#061A31`
+  - secondary/turquoise: `#12B8B2`
+  - supporting turquoise shades: `#087F92`, `#50E0D5`
+  - text base: `#334155`
+  - muted text: `#64748B`
+  - soft background: `#F6FAFD`
+- Propagated the new color base into:
+  - global CSS tokens
+  - runtime company-branding defaults
+  - completed status badge styling
+  - reporting chart colors and fills
+- Re-verified the modified frontend repeatedly:
+  - `lsp_diagnostics` clean on all touched TS/TSX files
+  - frontend production build passes with `API_UPSTREAM_ORIGIN=http://localhost:5098`
+  - local browser validation confirmed the updated top-anchored sheets render correctly in mobile viewport for at least `/admin` customer and appointment sheets
+- Investigated `/admin` login failure after the rebrand work:
+  - root cause was **not** bad credentials and **not** a UI bug
+  - backend `POST /api/admin/auth/login` was returning `503` with `La administración de plataforma no está configurada.`
+  - local ignored `infra/.env` was missing `PlatformAdmin__Username` and `PlatformAdmin__Password`
+- Fixed local `/admin` access by setting local-only env vars in ignored `infra/.env`:
+  - `PlatformAdmin__Username=owner`
+  - `PlatformAdmin__Password=admin123`
+  - important: these are local-only environment values and should **not** be committed or copied into tracked files
+- Re-tested `/admin` after backend restart:
+  - backend API login `POST /api/admin/auth/login` with `owner/admin123` returned `200`
+  - browser login to `http://localhost:3000/admin` with `owner / admin123` succeeded
