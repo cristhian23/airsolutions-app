@@ -62,15 +62,15 @@ export function PasswordChangeSheet({ open, submitting, error, onClose, onSubmit
   const isSubmitDisabled = submitting || !currentPassword || !newPassword || !confirmPassword || Boolean(localError);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-slate-950/35 backdrop-blur-sm sm:items-start sm:justify-center sm:px-4 sm:py-6">
-      <div role="dialog" aria-modal="true" className="max-h-[92vh] w-full overflow-y-auto rounded-t-[2rem] bg-white p-5 shadow-2xl sm:max-h-[calc(100vh-3rem)] sm:max-w-xl sm:rounded-[2rem]">
-        <div className="mx-auto max-w-md space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/35 px-3 pb-4 pt-[max(env(safe-area-inset-top),0.75rem)] backdrop-blur-sm sm:px-4 sm:py-6">
+      <div role="dialog" aria-modal="true" className="max-h-[calc(100vh-1rem)] w-full overflow-y-auto rounded-[2rem] bg-white p-5 shadow-2xl sm:max-h-[calc(100vh-3rem)] sm:max-w-xl">
+        <div className="mx-auto max-w-md space-y-5">
+          <div className="flex items-start justify-between gap-4 border-b border-slate-200/80 pb-3">
+            <div className="min-w-0 space-y-1 pr-2">
               <h2 className="text-xl font-semibold text-slate-900">Cambiar mi clave</h2>
               <p className="text-sm text-slate-500">Actualiza tu contraseña sin salir de la app.</p>
             </div>
-            <button ref={closeButtonRef} type="button" className="btn btn-circle btn-ghost btn-sm" onClick={onClose}>
+            <button ref={closeButtonRef} type="button" className="btn btn-circle btn-ghost btn-sm shrink-0 self-start" onClick={onClose}>
               ✕
             </button>
           </div>
