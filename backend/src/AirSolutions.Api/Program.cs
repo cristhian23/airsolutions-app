@@ -22,7 +22,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 if (builder.Environment.IsDevelopment())
 {
-    ConfigureLocalDevelopmentDatabase(builder.Configuration, builder.Environment.ContentRootPath);
+    ConfigureLocalDevelopmentEnvironment(builder.Configuration, builder.Environment.ContentRootPath);
 }
 
 builder.Services.AddControllers()
@@ -335,13 +335,8 @@ app.MapControllers();
 
 app.Run();
 
-static void ConfigureLocalDevelopmentDatabase(ConfigurationManager configuration, string contentRootPath)
+static void ConfigureLocalDevelopmentEnvironment(ConfigurationManager configuration, string contentRootPath)
 {
-    if (!string.IsNullOrWhiteSpace(configuration.GetConnectionString("AirSolutionsDb")))
-    {
-        return;
-    }
-
     var envFilePath = FindLocalInfraEnvFile(contentRootPath);
     if (envFilePath is null)
     {
@@ -350,22 +345,71 @@ static void ConfigureLocalDevelopmentDatabase(ConfigurationManager configuration
 
     var envValues = ParseDotEnvFile(envFilePath);
 
-    if (!envValues.TryGetValue("AIRSOLUTIONS_DB_NAME", out var databaseName)
-        || !envValues.TryGetValue("AIRSOLUTIONS_DB_USER", out var username)
-        || !envValues.TryGetValue("AIRSOLUTIONS_DB_PASSWORD", out var password)
-        || string.IsNullOrWhiteSpace(databaseName)
-        || string.IsNullOrWhiteSpace(username)
-        || string.IsNullOrWhiteSpace(password))
+    var localOverrides = new List<KeyValuePair<string, string?>>();
+
+    if (string.IsNullOrWhiteSpace(configuration.GetConnectionString("AirSolutionsDb"))
+        && envValues.TryGetValue("AIRSOLUTIONS_DB_NAME", out var databaseName)
+        && envValues.TryGetValue("AIRSOLUTIONS_DB_USER", out var username)
+        && envValues.TryGetValue("AIRSOLUTIONS_DB_PASSWORD", out var password)
+        && !string.IsNullOrWhiteSpace(databaseName)
+        && !string.IsNullOrWhiteSpace(username)
+        && !string.IsNullOrWhiteSpace(password))
+    {
+        localOverrides.Add(
+            new KeyValuePair<string, string?>(
+                "ConnectionStrings:AirSolutionsDb",
+                $"Host=localhost;Port=5432;Database={databaseName};Username={username};Password={password}"));
+    }
+
+    AddEnvOverrideIfMissing(configuration, envValues, localOverrides, "SUPABASE_URL");
+    AddEnvOverrideIfMissing(configuration, envValues, localOverrides, "SUPABASE_SERVICE_ROLE_KEY");
+    AddEnvOverrideIfMissing(configuration, envValues, localOverrides, "SUPABASE_BUCKET_SERVICE_EVIDENCE");
+
+    if (!envValues.TryGetValue("PlatformAdmin__Username", out var platformAdminUsername)
+        || string.IsNullOrWhiteSpace(platformAdminUsername))
+    {
+        envValues.TryGetValue("AIRSOLUTIONS_PLATFORM_ADMIN_USERNAME", out platformAdminUsername);
+    }
+
+    if (!envValues.TryGetValue("PlatformAdmin__Password", out var platformAdminPassword)
+        || string.IsNullOrWhiteSpace(platformAdminPassword))
+    {
+        envValues.TryGetValue("AIRSOLUTIONS_PLATFORM_ADMIN_PASSWORD", out platformAdminPassword);
+    }
+
+    if (string.IsNullOrWhiteSpace(configuration["PlatformAdmin:Username"])
+        && !string.IsNullOrWhiteSpace(platformAdminUsername))
+    {
+        localOverrides.Add(new KeyValuePair<string, string?>("PlatformAdmin:Username", platformAdminUsername));
+    }
+
+    if (string.IsNullOrWhiteSpace(configuration["PlatformAdmin:Password"])
+        && !string.IsNullOrWhiteSpace(platformAdminPassword))
+    {
+        localOverrides.Add(new KeyValuePair<string, string?>("PlatformAdmin:Password", platformAdminPassword));
+    }
+
+    if (localOverrides.Count > 0)
+    {
+        configuration.AddInMemoryCollection(localOverrides);
+    }
+}
+
+static void AddEnvOverrideIfMissing(
+    ConfigurationManager configuration,
+    IReadOnlyDictionary<string, string> envValues,
+    ICollection<KeyValuePair<string, string?>> localOverrides,
+    string key)
+{
+    if (!string.IsNullOrWhiteSpace(configuration[key]))
     {
         return;
     }
 
-    configuration.AddInMemoryCollection(
-    [
-        new KeyValuePair<string, string?>(
-            "ConnectionStrings:AirSolutionsDb",
-            $"Host=localhost;Port=5432;Database={databaseName};Username={username};Password={password}")
-    ]);
+    if (envValues.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
+    {
+        localOverrides.Add(new KeyValuePair<string, string?>(key, value));
+    }
 }
 
 static string? FindLocalInfraEnvFile(string contentRootPath)
