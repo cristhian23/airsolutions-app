@@ -798,3 +798,52 @@ TO RESUME TOMORROW
   - `lsp_diagnostics` clean for `frontend/airsolutions-web/lib/image-utils.ts`
   - `lsp_diagnostics` clean for `frontend/airsolutions-web/app/servicios/[id]/page.tsx`
   - frontend production build still passes with `API_UPSTREAM_ORIGIN=http://localhost:5098`
+
+
+=== SESSION 2026-07-10 — LOGIN REDESIGN + LOCAL ADMIN/LOGO FIXES ===
+
+- Reworked the main app login screen to closely match the provided branded mock while preserving the existing company-aware auth flow:
+  - route remains `frontend/airsolutions-web/app/login/page.tsx`
+  - kept the `companySlug + username + password` flow and the remembered slug behavior via `ruteo:last-company-slug`
+  - intentionally did **not** add any bottom `Cambiar empresa` section from the mock
+- Added a stronger branded login composition:
+  - full Ruteo logo wordmark at the top of the card
+  - custom inline field icons for company, user, and password
+  - password visibility toggle on the login form
+  - decorative background/card treatment aligned to the provided reference while staying inside the existing product palette
+- Switched the login page to use the user-provided full logo asset from the local icon folder:
+  - runtime file now tracked as `frontend/airsolutions-web/public/brand/logo-complete.png`
+  - final selected source was `C:\Users\crist\OneDrive\Escritorio\iconos app\logo completo.png` (replacing the earlier temporary copy from `png logo completo.png`)
+- Tightened the login implementation after review findings:
+  - replaced deprecated Next 16 `priority` usage with `preload` on the login logo image
+  - restored the company placeholder to neutral `tu-empresa` instead of a tenant-specific `legacy`
+  - added browser/password-manager autofill semantics:
+    - company input now includes `name="companySlug"`
+    - username input now includes `name="username"` and `autoComplete="username"`
+    - password input now includes `name="password"` and `autoComplete="current-password"`
+- Re-verified the login work technically:
+  - `lsp_diagnostics` clean for `frontend/airsolutions-web/app/login/page.tsx`
+  - frontend production build passes with `API_UPSTREAM_ORIGIN=http://localhost:5098`
+- Investigated a reported login failure immediately after the redesign:
+  - the frontend login page itself was **not** the root cause
+  - local frontend was up but backend API was not running persistently at the moment of the failure
+  - once the backend was started, real company login succeeded again with:
+    - company: `legacy`
+    - user: `admin`
+    - password: `admin123`
+- Confirmed the local platform-admin env values were present in ignored `infra/.env`, but found a local-runtime gap affecting `/admin` and logo upload flows:
+  - `POST /api/admin/auth/login` can return `503 La administración de plataforma no está configurada.` when the backend process starts without the platform-admin env vars loaded
+  - `POST /api/admin/companies/{id}/logo` was returning `503 El almacenamiento de logos no está configurado.` when the backend process started from `dotnet run` without loading the optional Supabase env vars from `infra/.env`
+- Fixed local Development env loading in the backend so `dotnet run` now reads more than just the DB connection from `infra/.env`:
+  - refactored `ConfigureLocalDevelopmentDatabase(...)` into `ConfigureLocalDevelopmentEnvironment(...)`
+  - Development startup now also hydrates optional local values from `infra/.env` when they are not already configured in the process:
+    - `SUPABASE_URL`
+    - `SUPABASE_SERVICE_ROLE_KEY`
+    - `SUPABASE_BUCKET_SERVICE_EVIDENCE`
+    - `PlatformAdmin:Username` / `PlatformAdmin:Password` via the local `PlatformAdmin__...` env file entries
+    - fallback support from the alternative `AIRSOLUTIONS_PLATFORM_ADMIN_USERNAME` / `AIRSOLUTIONS_PLATFORM_ADMIN_PASSWORD` names when present locally
+- Re-verified the local `/admin` and company-logo flow after the backend env-loading fix:
+  - backend readiness returns `200` on `http://localhost:5098/api/health/ready`
+  - platform-admin login succeeds locally again with `owner / admin123`
+  - real multipart upload to `POST /api/admin/companies/{id}/logo` now returns `200`
+  - `GET /api/admin/companies` now returns a signed `logoUrl` after upload, confirming the company logo is persisted through Supabase storage
